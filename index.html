@@ -5292,537 +5292,648 @@
     })();
   </script>
 <!-- ============================================================
-  Excel 匯出模組（貼在主檔 </body> 之前，緊接在最後一個 </script> 後面）
-  功能：所有報表「列印／匯出」按鈕改為直接下載多分頁 Excel（.xlsx）
-  不需修改原有程式；以 capture 方式接管按鈕，資料讀自 localStorage（系統每次異動都會存檔）
+  Excel 匯出模組 v2（依《Sbtunux 2026 年度收支報表設計與資料規格書》）
+  - 使用 ExcelJS：支援字型/底色/框線/凍結窗格/條件式格式/超連結/A4 橫向列印設定/動態公式
+  - 所有報表「列印／匯出」按鈕改為直接下載 .xlsx
 ============================================================ -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>if (!window.ExcelJS) { document.write('<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"><\/script>'); }</script>
 <script>
 (function () {
   'use strict';
-  var KEY = 'sbtunux_accounting_v1';
+  var KEY = 'sbtunux_accounting_v1', FONT = 'Microsoft JhengHei';
+  var NAVY = 'FF1B365D', SUBF = 'FFD9E1F2', ZEBRA = 'FFF9FAFC', WHITE = 'FFFFFFFF', GRID = 'FFD9D9D9';
+  var GREEN = 'FF107C41', RED = 'FFC00000', BADBG = 'FFFCE4D6';
+  var NUM = '#,##0;(#,##0);"-"', PCT = '0.0%';
   var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
-  var CARE = '大手牽小手關懷金';
+  var CARE = '大手牽小手關懷金', GEN = '一般會務';
+  var OV = '年度收支總覽', CR = '科目交叉分析表', CH = '各教會繳費對帳表', BG = '收支預決算表', DET = '全部明細';
 
-  /* ---------- 基礎工具 ---------- */
+  /* ---------- 基礎 ---------- */
   function toast(msg) {
     var el = document.getElementById('toast');
     if (!el) { alert(msg); return; }
     el.textContent = msg; el.classList.remove('hidden');
-    clearTimeout(el._t2); el._t2 = setTimeout(function () { el.classList.add('hidden'); }, 3000);
+    clearTimeout(el._t2); el._t2 = setTimeout(function () { el.classList.add('hidden'); }, 3500);
   }
   function n(v) { return Number(v) || 0; }
+  function L(c) { var s = ''; while (c > 0) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
+  function todayStr() { var t = new Date(); return t.getFullYear() + ('0' + (t.getMonth() + 1)).slice(-2) + ('0' + t.getDate()).slice(-2); }
+  function todayDash() { var t = todayStr(); return t.slice(0, 4) + '/' + t.slice(4, 6) + '/' + t.slice(6); }
   function D() {
     var p = {};
     try { p = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
     var base = { orgName: 'Sbtunux 區聯誼會', baseYear: 2025, currentYear: 2026, basePrevCarryover: 0, carryoverMode: 'auto', manualCarryover: 0,
-      wallets: ['現金', '郵局'], incomeCategories: [], expenseCategories: [], events: [], churches: [], exemptChurches: [],
-      eventInfo: {}, feeRates: {}, feeHistory: [], officers: {} };
-    return {
-      s: Object.assign(base, p.settings || {}),
-      acc: p.accounts || [], tx: p.transactions || [], mt: p.meetings || [], arch: p.archivedYears || [],
-      useCorr: p.useCorrected2025 !== false
-    };
+      wallets: ['現金', '郵局'], incomeCategories: [], expenseCategories: [], events: [], churches: [], exemptChurches: [], eventInfo: {}, feeRates: {}, feeHistory: [], officers: {} };
+    return { s: Object.assign(base, p.settings || {}), acc: p.accounts || [], tx: p.transactions || [], mt: p.meetings || [], arch: p.archivedYears || [], useCorr: p.useCorrected2025 !== false };
   }
   function accOf(d, id) { return d.acc.filter(function (a) { return a.id === id; })[0]; }
-  function txSum(d, id) { return d.tx.filter(function (t) { return t.accountId === id; }).reduce(function (s, t) { return s + n(t.amount); }, 0); }
-  function act(d, a) { return txSum(d, a.id) + n(a.directActual); }
-  function a25(d, a) { return d.useCorr ? n(a.a2025Corr) : n(a.a2025Orig); }
-  function P(x) { return { __p: x }; }                       // 百分比儲存格
-  function rate(a, b) { return P(b > 0 ? a / b : ''); }
-  function todayStr() { var t = new Date(); return t.getFullYear() + ('0' + (t.getMonth() + 1)).slice(-2) + ('0' + t.getDate()).slice(-2); }
   function sortTx(arr) { return arr.slice().sort(function (a, b) { return (a.date || '').localeCompare(b.date || '') || (a.voucher || '').localeCompare(b.voucher || ''); }); }
+  function a25(d, a) { return d.useCorr ? n(a.a2025Corr) : n(a.a2025Orig); }
+  function evLabel(t) { return t.eventName || GEN; }
+  function churchOf(d, t) {
+    var p = (t.party || '').trim(), list = d.s.churches || [];
+    if (list.indexOf(p) > -1) return p;
+    for (var i = 0; i < list.length; i++) if ((t.memo || '').indexOf(list[i]) > -1) return list[i];
+    return p;
+  }
+  function chDisp(c) { return /教會$/.test(c) ? c : c + '教會'; }
+  function q(sv) { return '"' + String(sv).replace(/"/g, '""') + '"'; }
+  function R(col) { return "'" + DET + "'!$" + col + ':$' + col; }
 
-  function mkWs(aoa, widths, merges) {
-    var pct = [];
-    var rows = aoa.map(function (row, r) {
-      return row.map(function (v, c) {
-        if (v && typeof v === 'object' && '__p' in v) { pct.push([r, c]); return v.__p; }
-        return v == null ? '' : v;
-      });
-    });
-    var ws = XLSX.utils.aoa_to_sheet(rows);
-    rows.forEach(function (row, r) {
-      row.forEach(function (v, c) {
-        var cell = ws[XLSX.utils.encode_cell({ r: r, c: c })];
-        if (cell && cell.t === 'n') cell.z = '#,##0';
-      });
-    });
-    pct.forEach(function (rc) {
-      var cell = ws[XLSX.utils.encode_cell({ r: rc[0], c: rc[1] })];
-      if (cell && cell.t === 'n') cell.z = '0.0%';
-    });
-    if (widths) ws['!cols'] = widths.map(function (w) { return { wch: w }; });
-    if (merges) ws['!merges'] = merges;
+  /* ---------- ExcelJS 樣式工具 ---------- */
+  function bd() { var s = { style: 'thin', color: { argb: GRID } }; return { top: s, left: s, bottom: s, right: s }; }
+  function st(c, v, o) {
+    o = o || {};
+    c.value = v == null ? '' : v;
+    c.font = { name: FONT, size: o.size || 10, bold: !!o.bold, italic: !!o.italic, color: { argb: o.color || 'FF000000' }, underline: !!o.ul };
+    if (o.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } };
+    if (!o.nob) c.border = bd();
+    c.alignment = { vertical: 'middle', horizontal: o.h || 'left', wrapText: !!o.wrap };
+    if (o.fmt) c.numFmt = o.fmt;
+    return c;
+  }
+  function newSheet(wb, name, o) {
+    o = o || {};
+    var ws = wb.addWorksheet(name, { properties: { tabColor: { argb: o.tab || NAVY } } });
+    var v = { showGridLines: false };
+    if (o.x || o.y) { v.state = 'frozen'; v.xSplit = o.x || 0; v.ySplit = o.y || 0; }
+    ws.views = [v];
+    ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } };
+    if (o.printRow) ws.pageSetup.printTitlesRow = o.printRow;
+    ws.headerFooter = { oddFooter: '&C第 &P 頁 / 共 &N 頁' };
+    (o.w || []).forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
     return ws;
   }
-  function Book() {
-    var wb = XLSX.utils.book_new(), used = {};
-    return {
-      wb: wb,
-      add: function (aoa, name, widths, merges) {
-        var base = String(name).replace(/[\[\]:*?\/\\]/g, '').slice(0, 31) || '工作表', nm = base, i = 2;
-        while (used[nm]) { nm = base.slice(0, 28) + '_' + i++; }
-        used[nm] = 1;
-        XLSX.utils.book_append_sheet(wb, mkWs(aoa, widths, merges), nm);
-      }
-    };
+  function titleBlock(ws, title, sub, ncols) {
+    ws.mergeCells(1, 1, 1, ncols); st(ws.getCell(1, 1), title, { bold: true, size: 16, color: WHITE, fill: NAVY, nob: true, h: 'center' });
+    ws.getRow(1).height = 30;
+    ws.mergeCells(2, 1, 2, ncols); st(ws.getCell(2, 1), sub, { size: 10, color: 'FF44546A', fill: SUBF, nob: true, h: 'center' });
+    ws.getRow(2).height = 20;
   }
-  function save(b, d, label) {
-    XLSX.writeFile(b.wb, d.s.orgName + '_' + label + '_' + todayStr() + '.xlsx');
-    toast('已產生 Excel：' + label);
+  function head(ws, r, heads, c0) {
+    heads.forEach(function (h, i) { st(ws.getCell(r, (c0 || 1) + i), h, { bold: true, color: WHITE, fill: NAVY, h: 'center', wrap: true }); });
+    ws.getRow(r).height = 26;
   }
-  function guard(fn) {
-    return function () {
-      if (!window.XLSX) { toast('Excel 元件尚未載入，請確認網路後重新整理頁面'); return; }
-      try { fn.apply(null, arguments); } catch (err) { console.error(err); toast('匯出失敗：' + err.message); }
-    };
+  function fmtOf(f) { return f === 'n' ? NUM : f === 'p' ? PCT : null; }
+  function table(ws, r, heads, rows, fm, o) {
+    head(ws, r, heads);
+    var z = 0;
+    rows.forEach(function (row) {
+      r++;
+      var tot = !!(row && row.total), vals = tot ? row.vals : row;
+      if (!tot) z++;
+      vals.forEach(function (v, i) {
+        var f = (fm || [])[i] || 't';
+        st(ws.getCell(r, i + 1), v, { bold: tot, fill: tot ? SUBF : (z % 2 === 0 ? ZEBRA : WHITE),
+          h: f === 'n' || f === 'p' ? 'right' : (f === 'c' ? 'center' : 'left'), fmt: fmtOf(f), wrap: f === 'w' });
+      });
+    });
+    return r + 1;
+  }
+  function cfNet(ws, ref) {
+    try {
+      ws.addConditionalFormatting({ ref: ref, rules: [
+        { type: 'cellIs', operator: 'greaterThan', formulae: [0], priority: 1, style: { font: { color: { argb: GREEN }, bold: true } } },
+        { type: 'cellIs', operator: 'lessThan', formulae: [0], priority: 2, style: { font: { color: { argb: RED }, bold: true } } }] });
+    } catch (e) {}
+  }
+  function link(c, text, target) {
+    c.value = { text: text, hyperlink: '#' + target };
+    c.font = { name: FONT, size: 10, color: { argb: 'FF0563C1' }, underline: true };
+    c.alignment = { vertical: 'middle', horizontal: 'center' };
+    c.border = bd();
+  }
+  function download(wb, name) {
+    return wb.xlsx.writeBuffer().then(function (buf) {
+      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+      toast('已產生 Excel：' + name);
+    });
+  }
+  function newBook(d) { var wb = new ExcelJS.Workbook(); wb.creator = d.s.orgName; wb.created = new Date(); return wb; }
+  function uniqName(used, base) {
+    var b = String(base).replace(/[\[\]:*?\/\\]/g, '').slice(0, 28) || '工作表', nm = b, i = 2;
+    while (used[nm]) nm = b.slice(0, 26) + '_' + i++;
+    used[nm] = 1; return nm;
   }
 
-  var TXH = ['日期', '傳票號碼', '收支別', '大分類', '會計科目', '摘要', '對象／經手人', '所屬活動', '帳戶別', '金額', '備註'];
-  function txRow(d, t) {
+  /* ---------- 流水帳列 ---------- */
+  var DH = ['日期', '傳票號碼', '收支別', '大分類', '會計科目', '活動／會務', '教會歸屬', '摘要', '對象／經手人', '帳戶別', '金額', '備註'];
+  var DW = [12, 12, 8, 14, 20, 22, 12, 38, 14, 8, 12, 24];
+  function detRow(d, t) {
     var a = accOf(d, t.accountId);
-    return [t.date, t.voucher, t.type === 'income' ? '收入' : '支出', a ? a.category : '', a ? a.name : '未分類',
-      t.memo, t.party || '', t.eventName || '一般會務', t.wallet, n(t.amount), t.note || ''];
+    return [t.date, t.voucher, t.type === 'income' ? '收入' : '支出', a ? a.category : '', a ? a.name : '未分類', evLabel(t), churchOf(d, t) || '',
+      t.memo || '', t.party || '', t.wallet || '', n(t.amount), t.note || ''];
   }
-  var TXW = [12, 12, 8, 14, 18, 40, 16, 22, 8, 12, 24];
-
   function totals(d) {
-    var s = d.s, inc = d.acc.filter(function (a) { return a.type === 'income'; }), exp = d.acc.filter(function (a) { return a.type === 'expense'; });
-    function sum(list, f) { return list.reduce(function (t, a) { return t + f(a); }, 0); }
-    var T = {};
-    T.ib25 = sum(inc, function (a) { return n(a.b2025); }); T.ia25 = sum(inc, function (a) { return a25(d, a); });
-    T.ib26 = sum(inc, function (a) { return n(a.b2026); }); T.ia26 = sum(inc, function (a) { return act(d, a); });
-    T.eb25 = sum(exp, function (a) { return n(a.b2025); }); T.ea25 = sum(exp, function (a) { return a25(d, a); });
-    T.eb26 = sum(exp, function (a) { return n(a.b2026); }); T.ea26 = sum(exp, function (a) { return act(d, a); });
-    T.prev = n(s.basePrevCarryover);
-    T.carry25 = T.ia25 + T.prev - T.ea25;
+    var s = d.s, T = {}, inc = d.acc.filter(function (a) { return a.type === 'income'; }), exp = d.acc.filter(function (a) { return a.type === 'expense'; });
+    function act(a) { return d.tx.filter(function (t) { return t.accountId === a.id; }).reduce(function (x, t) { return x + n(t.amount); }, 0) + n(a.directActual); }
+    function sum(l, f) { return l.reduce(function (x, a) { return x + f(a); }, 0); }
+    T.ia25 = sum(inc, function (a) { return a25(d, a); }); T.ea25 = sum(exp, function (a) { return a25(d, a); });
+    T.ia26 = sum(inc, act); T.ea26 = sum(exp, act);
+    T.prev = n(s.basePrevCarryover); T.carry25 = T.ia25 + T.prev - T.ea25;
     T.carry26 = s.carryoverMode === 'manual' ? n(s.manualCarryover) : T.carry25;
-    T.bal26 = T.carry26 + T.ia26 - T.ea26;
+    T.bal26 = T.carry26 + T.ia26 - T.ea26; T.act = act;
     return T;
   }
 
-  /* ---------- 1. 收支預決算表（完整報表活頁簿） ---------- */
-  function exportReport() {
-    var d = D(), s = d.s, T = totals(d), by = s.baseYear, cy = s.currentYear, b = Book();
-    var rows = [[s.orgName + ' ' + by + ' 年度收支預決算暨 ' + cy + ' 年度預算表'], ['單位：新臺幣元　｜　製表日期：' + todayStr()], []];
-    function block(type, label, cats, diffLabel, diffFn) {
-      rows.push([label]);
-      rows.push(['大分類', '會計科目', by + '預算', by + '決算', cy + '預算', cy + '實際', diffLabel, '執行率']);
-      var G = [0, 0, 0, 0];
-      cats.forEach(function (cat) {
-        var S4 = [0, 0, 0, 0];
-        d.acc.filter(function (a) { return a.type === type && a.category === cat; }).forEach(function (a) {
-          var v = [n(a.b2025), a25(d, a), n(a.b2026), act(d, a)];
-          v.forEach(function (x, i) { S4[i] += x; });
-          rows.push([cat, a.name, v[0], v[1], v[2], v[3], diffFn(v[2], v[3]), rate(v[3], v[2])]);
-        });
-        rows.push([cat + ' 合計', '', S4[0], S4[1], S4[2], S4[3], diffFn(S4[2], S4[3]), rate(S4[3], S4[2])]);
-        S4.forEach(function (x, i) { G[i] += x; });
+  /* ============================================================
+     主活活頁簿：總覽 / 科目交叉 / 教會對帳 / (預決算) / 各活動明細 / 全部明細
+  ============================================================ */
+  function buildMain(opt) {
+    opt = opt || {};
+    var d = D(), s = d.s, wb = newBook(d), only = opt.only;
+    var allTx = only != null ? d.tx.filter(function (t) { return (t.eventName || '') === only; }) : d.tx;
+    var txs = sortTx(allTx);
+    var events = only != null ? [only] : [''].concat(s.events || []);
+    if (only == null && !txs.some(function (t) { return !t.eventName; })) events = events.slice(1);
+    var labels = events.map(function (e) { return e || GEN; });
+    var used = {}; used[OV] = 1; used[CR] = 1; used[CH] = 1; used[BG] = 1; used[DET] = 1;
+    var sheetOf = {}; labels.forEach(function (lb) { sheetOf[lb] = uniqName(used, lb); });
+    function S(f) { return txs.filter(f).reduce(function (x, t) { return x + n(t.amount); }, 0); }
+    function isI(t) { return t.type === 'income'; }
+    var title = s.orgName + ' ' + s.currentYear + ' 年度' + (only != null ? ' — ' + (only || GEN) + ' 活動' : '') + '收支報表';
+    var sub = '統計基準日：' + todayDash() + '　｜　單位：新臺幣元　｜　共 ' + txs.length + ' 筆帳務明細';
+
+    var wsOv = newSheet(wb, OV, { w: [30, 14, 18, 15, 15, 15, 11, 10, 14], printRow: '7:7' });
+    var wsCr = newSheet(wb, CR, { x: 2, y: 4, tab: 'FF2E75B6', printRow: '4:4' });
+    var wsCh = newSheet(wb, CH, { x: 1, y: 4, tab: 'FF548235', printRow: '4:4' });
+    var wsBg = only == null ? newSheet(wb, BG, { y: 4, tab: 'FF7F6000', w: [16, 26, 14, 14, 14, 14, 14, 10], printRow: '4:4' }) : null;
+    var wsEv = labels.map(function (lb) { return newSheet(wb, sheetOf[lb], { y: 6, tab: 'FFBF8F00', w: [12, 12, 8, 14, 20, 38, 14, 8, 12, 24], printRow: '6:6' }); });
+    var wsDet = newSheet(wb, DET, { y: 4, tab: 'FF7F7F7F', w: DW, printRow: '4:4' });
+
+    /* ----- 全部明細 ----- */
+    titleBlock(wsDet, title + ' — 全部明細（資料來源）', sub, DH.length);
+    head(wsDet, 4, DH);
+    txs.forEach(function (t, i) {
+      var row = detRow(d, t);
+      row.forEach(function (v, c) {
+        st(wsDet.getCell(5 + i, c + 1), v, { fill: i % 2 ? ZEBRA : WHITE, h: c === 10 ? 'right' : (c === 2 ? 'center' : 'left'), fmt: c === 10 ? NUM : null });
       });
-      rows.push([label.replace('部分', '總計'), '', G[0], G[1], G[2], G[3], diffFn(G[2], G[3]), rate(G[3], G[2])]);
-      rows.push([]);
-    }
-    block('income', '收入部分', s.incomeCategories, '差額（實際－預算）', function (bu, ac) { return ac - bu; });
-    block('expense', '支出部分', s.expenseCategories, '預算結餘（預算－實際）', function (bu, ac) { return bu - ac; });
-    rows.push(['結存金彙總']);
-    rows.push(['項目', '', by + '年度', cy + '年度']);
-    rows.push(['上年度結存金', '', T.prev, T.carry26]);
-    rows.push(['本年度收入實際', '', T.ia25, T.ia26]);
-    rows.push(['本年度支出實際', '', T.ea25, T.ea26]);
-    rows.push(['本年度結存金', '', T.carry25, T.bal26]);
-    b.add(rows, '收支預決算表', [16, 24, 14, 14, 14, 14, 20, 10]);
-
-    // 預算平衡檢查
-    var chk = [['預算收支平衡檢查'], ['項目', by + '預算', by + '決算', cy + '預算', cy + '實際']];
-    var cols = [[T.ib25, T.eb25, T.prev], [T.ia25, T.ea25, T.prev], [T.ib26, T.eb26, T.carry26], [T.ia26, T.ea26, T.carry26]];
-    chk.push(['收入合計'].concat(cols.map(function (c) { return c[0]; })));
-    chk.push(['支出合計'].concat(cols.map(function (c) { return c[1]; })));
-    chk.push(['本期差額（收入－支出）'].concat(cols.map(function (c) { return c[0] - c[1]; })));
-    chk.push(['期初結存金'].concat(cols.map(function (c) { return c[2]; })));
-    chk.push(['期末預估結存'].concat(cols.map(function (c) { return c[2] + c[0] - c[1]; })));
-    chk.push(['檢查結果'].concat(cols.map(function (c) {
-      var df = c[0] - c[1];
-      if (!c[0] && !c[1]) return '尚未輸入';
-      if (df >= 0) return df === 0 ? '收支平衡' : '盈餘';
-      return (c[2] + df >= 0) ? '赤字（需動用結存金）' : '赤字（結存金不足）';
-    })));
-    chk.push([]); chk.push(['支出超出預算提醒']); chk.push(['會計科目', '預算', '實際', '超支金額']);
-    var over = 0;
-    d.acc.filter(function (a) { return a.type === 'expense'; }).forEach(function (a) {
-      var bu = n(a.b2026), ac = act(d, a);
-      if ((bu > 0 && ac > bu) || (bu === 0 && ac > 0)) { over++; chk.push([a.name, bu, ac, ac - bu]); }
     });
-    if (!over) chk.push(['所有支出科目皆未超出本年度預算', '', '', '']);
-    b.add(chk, '預算平衡檢查', [26, 16, 16, 16, 16]);
+    wsDet.autoFilter = 'A4:' + L(DH.length) + '4';
 
-    // 資金帳戶
-    var w = [['資金帳戶收支（' + cy + ' 年度流水帳）'], ['帳戶', '收入', '支出', '淨額']];
-    s.wallets.forEach(function (wn) {
-      var i = 0, e = 0;
-      d.tx.forEach(function (t) { if (t.wallet === wn) { if (t.type === 'income') i += n(t.amount); else e += n(t.amount); } });
-      w.push([wn, i, e, i - e]);
+    /* ----- 年度收支總覽 ----- */
+    titleBlock(wsOv, title, sub, 9);
+    var KI = S(isI), KE = S(function (t) { return !isI(t); });
+    var kp = [
+      { c1: 1, c2: 1, lab: '年度總收入', f: 'SUMIFS(' + R('K') + ',' + R('C') + ',"收入")', r: KI, fmt: NUM },
+      { c1: 2, c2: 3, lab: '年度總支出', f: 'SUMIFS(' + R('K') + ',' + R('C') + ',"支出")', r: KE, fmt: NUM },
+      { c1: 4, c2: 5, lab: '年度淨結餘', f: 'A5-B5', r: KI - KE, fmt: NUM },
+      { c1: 6, c2: 7, lab: '結餘率', f: 'IF(A5=0,0,D5/A5)', r: KI ? (KI - KE) / KI : 0, fmt: PCT },
+      { c1: 8, c2: 9, lab: '總帳務明細筆數', f: 'COUNTIF(' + R('C') + ',"收入")+COUNTIF(' + R('C') + ',"支出")', r: txs.length, fmt: '#,##0" 筆"' }];
+    kp.forEach(function (k) {
+      if (k.c2 > k.c1) { wsOv.mergeCells(4, k.c1, 4, k.c2); wsOv.mergeCells(5, k.c1, 5, k.c2); }
+      st(wsOv.getCell(4, k.c1), k.lab, { bold: true, size: 10, color: 'FF44546A', fill: SUBF, h: 'center' });
+      for (var c = k.c1 + 1; c <= k.c2; c++) { wsOv.getCell(4, c).fill = wsOv.getCell(4, k.c1).fill; wsOv.getCell(4, c).border = bd(); wsOv.getCell(5, c).border = bd(); }
+      st(wsOv.getCell(5, k.c1), { formula: k.f, result: k.r }, { bold: true, size: 18, h: 'center', fmt: k.fmt, color: NAVY });
     });
-    w.push(['期初結存金', '', '', T.carry26]); w.push(['目前總結存金', '', '', T.bal26]);
-    b.add(w, '資金帳戶', [18, 14, 14, 14]);
+    wsOv.getRow(4).height = 20; wsOv.getRow(5).height = 36;
+    cfNet(wsOv, 'D5');
 
-    // 科目總表
-    var al = [['收支別', '大分類', '科目名稱', by + '預算', by + '決算', cy + '預算', cy + '實際', '執行率']];
-    d.acc.forEach(function (a) { var bu = n(a.b2026), ac = act(d, a); al.push([a.type === 'income' ? '收入' : '支出', a.category, a.name, n(a.b2025), a25(d, a), bu, ac, rate(ac, bu)]); });
-    b.add(al, '科目總表', [8, 14, 24, 12, 12, 12, 12, 10]);
-
-    // 流水帳
-    var inc = [TXH], exp = [TXH], all = [TXH];
-    sortTx(d.tx).forEach(function (t) { var r = txRow(d, t); all.push(r); (t.type === 'income' ? inc : exp).push(r); });
-    b.add(inc, '收入明細', TXW); b.add(exp, '支出明細', TXW); b.add(all, '流水帳全部', TXW);
-    save(b, d, cy + '年度收支預決算報表');
-  }
-
-  /* ---------- 2. 支出明細表（附件） ---------- */
-  function exportExpDetail() {
-    var d = D(), s = d.s, by = s.baseYear, cy = s.currentYear, b = Book();
-    var sel = document.getElementById('expdetail-cat-filter');
-    var f = sel ? sel.value : 'all';
-    var cats = f === 'all' ? s.expenseCategories : [f];
-    var sum = [[s.orgName + ' ' + cy + ' 年度支出明細表（附件）'], ['範圍：' + (f === 'all' ? '全部支出分類' : f)], [],
-      ['大分類', '支出科目', by + '決算', cy + '預算', cy + '實際', '預算差額', '執行率', '筆數']];
-    var G = [0, 0, 0, 0, 0];
-    cats.forEach(function (cat) {
-      var accs = d.acc.filter(function (a) { return a.type === 'expense' && a.category === cat; });
-      if (!accs.length) return;
-      var C = [0, 0, 0, 0];
-      accs.forEach(function (a) {
-        var x = a25(d, a), bu = n(a.b2026), ac = act(d, a), cnt = d.tx.filter(function (t) { return t.accountId === a.id; }).length;
-        sum.push([cat, a.name, x, bu, ac, bu - ac, rate(ac, bu), cnt]);
-        C[0] += x; C[1] += bu; C[2] += ac; C[3] += cnt;
-      });
-      sum.push([cat + ' 合計', '', C[0], C[1], C[2], C[1] - C[2], rate(C[2], C[1]), C[3]]);
-      G[0] += C[0]; G[1] += C[1]; G[2] += C[2]; G[3] += C[3];
+    var H0 = 7, r0 = H0 + 1;
+    head(wsOv, H0, ['活動／會務', '活動日期', '活動地點', '總收入', '總支出', '淨結餘', '結餘率', '明細筆數', '明細連結']);
+    labels.forEach(function (lb, i) {
+      var r = r0 + i, ev = events[i], info = (s.eventInfo || {})[ev] || {};
+      var inc = S(function (t) { return evLabel(t) === lb && isI(t); }), exp = S(function (t) { return evLabel(t) === lb && !isI(t); });
+      var cnt = txs.filter(function (t) { return evLabel(t) === lb; }).length;
+      var z = i % 2 ? ZEBRA : WHITE;
+      st(wsOv.getCell(r, 1), lb, { bold: true, fill: z });
+      st(wsOv.getCell(r, 2), (info.date || '') + (info.endDate && info.endDate !== info.date ? '~' + info.endDate.slice(5) : ''), { fill: z, h: 'center' });
+      st(wsOv.getCell(r, 3), info.location || '', { fill: z });
+      st(wsOv.getCell(r, 4), { formula: 'SUMIFS(' + R('K') + ',' + R('F') + ',$A' + r + ',' + R('C') + ',"收入")', result: inc }, { fill: z, h: 'right', fmt: NUM });
+      st(wsOv.getCell(r, 5), { formula: 'SUMIFS(' + R('K') + ',' + R('F') + ',$A' + r + ',' + R('C') + ',"支出")', result: exp }, { fill: z, h: 'right', fmt: NUM });
+      st(wsOv.getCell(r, 6), { formula: 'D' + r + '-E' + r, result: inc - exp }, { fill: z, h: 'right', fmt: NUM, bold: true });
+      st(wsOv.getCell(r, 7), { formula: 'IF(D' + r + '=0,0,F' + r + '/D' + r + ')', result: inc ? (inc - exp) / inc : 0 }, { fill: z, h: 'right', fmt: PCT });
+      st(wsOv.getCell(r, 8), { formula: 'COUNTIF(' + R('F') + ',$A' + r + ')', result: cnt }, { fill: z, h: 'right', fmt: '#,##0' });
+      link(wsOv.getCell(r, 9), '查看明細 →', "'" + sheetOf[lb] + "'!A1");
     });
-    sum.push(['支出總計', '', G[0], G[1], G[2], G[1] - G[2], rate(G[2], G[1]), G[3]]);
-    b.add(sum, '支出彙總', [14, 26, 14, 14, 14, 14, 10, 8]);
-    cats.forEach(function (cat) {
-      var accs = d.acc.filter(function (a) { return a.type === 'expense' && a.category === cat; });
-      if (!accs.length) return;
-      var rows = [[cat + ' — 逐筆支出明細'], []], CT = 0;
-      accs.forEach(function (a) {
-        var bu = n(a.b2026), ac = act(d, a);
-        rows.push([a.name + '　｜　' + cy + ' 預算：' + bu.toLocaleString() + '　實際：' + ac.toLocaleString() + '　差額：' + (bu - ac).toLocaleString()]);
-        rows.push(['序', '日期', '傳票號碼', '摘要', '對象／廠商', '活動', '帳戶', '金額', '備註']);
-        var i = 0;
-        sortTx(d.tx.filter(function (t) { return t.accountId === a.id; })).forEach(function (t) {
-          rows.push([++i, t.date, t.voucher, t.memo, t.party || '', t.eventName || '', t.wallet, n(t.amount), t.note || '']);
-        });
-        if (n(a.directActual)) rows.push([++i, '', '', '預算表直接登打金額（未建傳票）', '', '', '', n(a.directActual), '']);
-        if (!i) rows.push(['', '', '', '本年度尚無支出紀錄', '', '', '', '', '']);
-        rows.push(['', '', '', a.name + ' 小計（' + i + ' 筆）', '', '', '', ac, '']);
-        rows.push([]); CT += ac;
-      });
-      rows.push(['', '', '', cat + ' 合計', '', '', '', CT, '']);
-      b.add(rows, cat, [6, 12, 12, 40, 18, 20, 8, 12, 24]);
-    });
-    save(b, d, cy + '年度支出明細表');
-  }
+    var rl = r0 + labels.length - 1, rt = rl + 1;
+    var tI = S(isI), tE = S(function (t) { return !isI(t); });
+    st(wsOv.getCell(rt, 1), '總　計', { bold: true, fill: SUBF });
+    st(wsOv.getCell(rt, 2), '', { fill: SUBF }); st(wsOv.getCell(rt, 3), '', { fill: SUBF });
+    st(wsOv.getCell(rt, 4), { formula: 'SUM(D' + r0 + ':D' + rl + ')', result: tI }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+    st(wsOv.getCell(rt, 5), { formula: 'SUM(E' + r0 + ':E' + rl + ')', result: tE }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+    st(wsOv.getCell(rt, 6), { formula: 'D' + rt + '-E' + rt, result: tI - tE }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+    st(wsOv.getCell(rt, 7), { formula: 'IF(D' + rt + '=0,0,F' + rt + '/D' + rt + ')', result: tI ? (tI - tE) / tI : 0 }, { bold: true, fill: SUBF, h: 'right', fmt: PCT });
+    st(wsOv.getCell(rt, 8), { formula: 'SUM(H' + r0 + ':H' + rl + ')', result: txs.length }, { bold: true, fill: SUBF, h: 'right', fmt: '#,##0' });
+    st(wsOv.getCell(rt, 9), '', { fill: SUBF });
+    cfNet(wsOv, 'F' + r0 + ':F' + rt);
+    try {
+      wsOv.addConditionalFormatting({ ref: 'D' + r0 + ':D' + rl, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: 'FF8FB4A0' }, gradient: false }] });
+      wsOv.addConditionalFormatting({ ref: 'E' + r0 + ':E' + rl, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: 'FFE0A09A' }, gradient: false }] });
+    } catch (e) {}
+    var nr = rt + 2;
+    st(wsOv.getCell(nr, 1), '快速導覽', { bold: true, color: WHITE, fill: NAVY, h: 'center' });
+    var navs = [[CR, '科目交叉分析表'], [CH, '各教會繳費對帳表']].concat(only == null ? [[BG, '收支預決算表']] : []).concat([[DET, '全部明細（資料來源）']]);
+    navs.forEach(function (x, i) { link(wsOv.getCell(nr + 1 + i, 1), x[1], "'" + x[0] + "'!A1"); });
+    st(wsOv.getCell(nr + navs.length + 2, 1), '※ 上方收支數字皆以 SUMIFS／COUNTIF 動態讀取「' + DET + '」；於該表增修明細，總覽自動更新。', { nob: true, italic: true, color: 'FF7F7F7F', size: 9 });
 
-  /* ---------- 3. 活動：全部活動 / 分類活動（細項收支） ---------- */
-  var GEN = '一般會務（未指定活動）';
-  function evTxs(d, name) { return sortTx(d.tx.filter(function (t) { return (t.eventName || '') === name; })); }
-  function evInfo(d, name) {
-    var i = (d.s.eventInfo || {})[name] || {};
-    return { date: i.date || '', end: i.endDate || '', time: i.time || '', loc: i.location || '' };
-  }
-  function byAcc(d, txs) {
-    var m = {}, order = [];
-    txs.forEach(function (t) {
-      var k = t.type + '|' + t.accountId;
-      if (!m[k]) { m[k] = { type: t.type, a: accOf(d, t.accountId), cnt: 0, amt: 0 }; order.push(k); }
-      m[k].cnt++; m[k].amt += n(t.amount);
-    });
-    return order.map(function (k) { return m[k]; });
-  }
-  function eventSheetRows(d, name) {
-    var txs = evTxs(d, name), info = evInfo(d, name), inc = 0, exp = 0;
-    txs.forEach(function (t) { if (t.type === 'income') inc += n(t.amount); else exp += n(t.amount); });
-    var rows = [[(name || GEN) + ' — 活動收支明細'],
-      ['活動日期', info.date + (info.end && info.end !== info.date ? ' ~ ' + info.end : ''), '活動時間', info.time, '活動地點', info.loc], [],
-      ['總收入', inc, '總支出', exp, '淨結餘', inc - exp], []];
+    /* ----- 科目交叉分析表 ----- */
+    var nEv = labels.length, cT = 3 + nEv, cP = cT + 1;
+    wsCr.getColumn(1).width = 14; wsCr.getColumn(2).width = 24;
+    for (var ci = 3; ci < cT; ci++) wsCr.getColumn(ci).width = 15;
+    wsCr.getColumn(cT).width = 15; wsCr.getColumn(cP).width = 9;
+    titleBlock(wsCr, s.orgName + ' ' + s.currentYear + ' 年度 — 科目交叉分析表', sub, cP);
+    head(wsCr, 4, ['大分類', '會計科目'].concat(labels).concat(['年度總計', '占比']));
+    var row = 5, secTot = {};
     ['income', 'expense'].forEach(function (type) {
-      var lab = type === 'income' ? '收入' : '支出', list = txs.filter(function (t) { return t.type === type; }), tot = 0;
-      rows.push([lab + '明細']);
-      rows.push(['日期', '傳票號碼', '大分類', '會計科目', '摘要', '對象／經手人', '帳戶', '金額', '備註']);
-      list.forEach(function (t) {
-        var a = accOf(d, t.accountId); tot += n(t.amount);
-        rows.push([t.date, t.voucher, a ? a.category : '', a ? a.name : '未分類', t.memo, t.party || '', t.wallet, n(t.amount), t.note || '']);
+      var tl = type === 'income' ? '收入' : '支出', cats = type === 'income' ? s.incomeCategories : s.expenseCategories;
+      wsCr.mergeCells(row, 1, row, cP);
+      st(wsCr.getCell(row, 1), '【' + tl + '】', { bold: true, color: WHITE, fill: 'FF2E75B6' });
+      row++;
+      var subRows = [], secStart = row, secRows = [];
+      (cats || []).forEach(function (cat) {
+        var accs = d.acc.filter(function (a) { return a.type === type && a.category === cat && txs.some(function (t) { return t.accountId === a.id; }); });
+        if (!accs.length) return;
+        var g0 = row, z = 0;
+        accs.forEach(function (a, ai) {
+          var zf = z++ % 2 ? ZEBRA : WHITE;
+          st(wsCr.getCell(row, 1), ai === 0 ? cat : '', { bold: true, fill: zf });
+          st(wsCr.getCell(row, 2), a.name, { fill: zf });
+          labels.forEach(function (lb, i) {
+            var v = S(function (t) { return t.accountId === a.id && evLabel(t) === lb; });
+            st(wsCr.getCell(row, 3 + i), { formula: 'SUMIFS(' + R('K') + ',' + R('E') + ',$B' + row + ',' + R('F') + ',' + L(3 + i) + '$4,' + R('C') + ',"' + tl + '")', result: v }, { fill: zf, h: 'right', fmt: NUM });
+          });
+          var rowSum = S(function (t) { return t.accountId === a.id; });
+          st(wsCr.getCell(row, cT), { formula: 'SUM(C' + row + ':' + L(cT - 1) + row + ')', result: rowSum }, { fill: zf, h: 'right', fmt: NUM, bold: true });
+          secRows.push(row); row++;
+        });
+        var g1 = row - 1, catSum = S(function (t) { var a = accOf(d, t.accountId); return a && a.type === type && a.category === cat; });
+        st(wsCr.getCell(row, 1), '', { fill: SUBF }); st(wsCr.getCell(row, 2), cat + ' 小計', { bold: true, fill: SUBF });
+        labels.forEach(function (lb, i) {
+          var v = S(function (t) { var a = accOf(d, t.accountId); return a && a.type === type && a.category === cat && evLabel(t) === lb; });
+          st(wsCr.getCell(row, 3 + i), { formula: 'SUM(' + L(3 + i) + g0 + ':' + L(3 + i) + g1 + ')', result: v }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+        });
+        st(wsCr.getCell(row, cT), { formula: 'SUM(' + L(cT) + g0 + ':' + L(cT) + g1 + ')', result: catSum }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+        subRows.push({ r: row, v: catSum }); row++;
       });
-      if (!list.length) rows.push(['', '', '', '', '無' + lab + '紀錄', '', '', '', '']);
-      rows.push(['', '', '', '', lab + '小計（' + list.length + ' 筆）', '', '', tot, '']);
-      rows.push([]);
+      var secSum = S(function (t) { return t.type === type; });
+      st(wsCr.getCell(row, 1), '', { bold: true, fill: SUBF }); st(wsCr.getCell(row, 2), tl + '合計', { bold: true, fill: NAVY, color: WHITE });
+      for (var c = 3; c <= cT; c++) {
+        var cv = c < cT ? S(function (t) { return t.type === type && evLabel(t) === labels[c - 3]; }) : secSum;
+        var fx = subRows.length ? subRows.map(function (x) { return L(c) + x.r; }).join('+') : '0';
+        st(wsCr.getCell(row, c), { formula: fx, result: cv }, { bold: true, fill: NAVY, color: WHITE, h: 'right', fmt: NUM });
+      }
+      secTot[type] = { r: row, v: secSum };
+      // 占比
+      secRows.forEach(function (rr) {
+        var rv = 0; try { rv = wsCr.getCell(rr, cT).value.result; } catch (e) {}
+        st(wsCr.getCell(rr, cP), { formula: 'IF($' + L(cT) + '$' + row + '=0,0,' + L(cT) + rr + '/$' + L(cT) + '$' + row + ')', result: secSum ? rv / secSum : 0 }, { h: 'right', fmt: PCT, fill: wsCr.getCell(rr, cT).fill && wsCr.getCell(rr, cT).fill.fgColor ? wsCr.getCell(rr, cT).fill.fgColor.argb : WHITE });
+      });
+      subRows.forEach(function (x) { st(wsCr.getCell(x.r, cP), { formula: 'IF($' + L(cT) + '$' + row + '=0,0,' + L(cT) + x.r + '/$' + L(cT) + '$' + row + ')', result: secSum ? x.v / secSum : 0 }, { bold: true, fill: SUBF, h: 'right', fmt: PCT }); });
+      st(wsCr.getCell(row, cP), { formula: 'IF(' + L(cT) + row + '=0,0,1)', result: secSum ? 1 : 0 }, { bold: true, fill: NAVY, color: WHITE, h: 'right', fmt: PCT });
+      row += 2;
     });
-    rows.push(['科目小計']);
-    rows.push(['收支別', '大分類', '會計科目', '筆數', '金額']);
-    byAcc(d, txs).forEach(function (g) { rows.push([g.type === 'income' ? '收入' : '支出', g.a ? g.a.category : '', g.a ? g.a.name : '未分類', g.cnt, g.amt]); });
-    rows.push(['', '', '淨結餘', '', inc - exp]);
-    return rows;
-  }
-  var EVW = [12, 12, 14, 20, 40, 16, 8, 12, 24];
+    st(wsCr.getCell(row, 1), '', { bold: true, fill: SUBF }); st(wsCr.getCell(row, 2), '淨結餘（收入－支出）', { bold: true, fill: SUBF });
+    for (var c2 = 3; c2 <= cT; c2++) {
+      var nv = c2 < cT ? S(function (t) { return evLabel(t) === labels[c2 - 3] && isI(t); }) - S(function (t) { return evLabel(t) === labels[c2 - 3] && !isI(t); }) : (secTot.income.v - secTot.expense.v);
+      st(wsCr.getCell(row, c2), { formula: L(c2) + secTot.income.r + '-' + L(c2) + secTot.expense.r, result: nv }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+    }
+    st(wsCr.getCell(row, cP), '', { fill: SUBF });
+    cfNet(wsCr, 'C' + row + ':' + L(cT) + row);
+    link(wsCr.getCell(row + 2, 1), '← 返回總覽', "'" + OV + "'!A1");
 
-  function exportAllEvents() {
-    var d = D(), s = d.s, b = Book(), names = (s.events || []).slice();
-    if (d.tx.some(function (t) { return !(t.eventName || ''); })) names.push('');
-    var ov = [[s.orgName + ' ' + s.currentYear + ' 年度 — 全部活動收支總覽'], [],
-      ['活動名稱', '開始日期', '結束日期', '活動時間', '活動地點', '收入', '支出', '淨結餘', '明細筆數']];
-    var G = [0, 0, 0], cnt = 0;
-    names.forEach(function (nm) {
-      var txs = evTxs(d, nm), i = 0, e = 0, inf = evInfo(d, nm);
-      txs.forEach(function (t) { if (t.type === 'income') i += n(t.amount); else e += n(t.amount); });
-      ov.push([nm || GEN, inf.date, inf.end, inf.time, inf.loc, i, e, i - e, txs.length]);
-      G[0] += i; G[1] += e; G[2] += i - e; cnt += txs.length;
+    /* ----- 各教會繳費對帳表 ----- */
+    var churches = s.churches || [], exempt = s.exemptChurches || [];
+    var nCh = churches.length, cTot = 2 + nCh;
+    wsCh.getColumn(1).width = 30;
+    for (var k = 2; k <= nCh + 1; k++) wsCh.getColumn(k).width = 13;
+    wsCh.getColumn(cTot).width = 14;
+    titleBlock(wsCh, s.orgName + ' ' + s.currentYear + ' 年度 — 各教會繳費對帳表', sub + '　｜　淺紅底＝應繳項目 $0（未登錄）', cTot);
+    head(wsCh, 4, ['繳費項目'].concat(churches.map(chDisp)).concat(['項目合計']));
+    var items = [];
+    if (only == null) items.push({ lab: '年度負擔金', acc: '年度負擔金', ev: null });
+    if (only != null) items.push({ lab: (only || GEN) + ' 活動分擔金', acc: '活動分擔金', ev: only || GEN });
+    else if ((s.events || []).length) (s.events || []).forEach(function (ev) { items.push({ lab: ev + ' 活動分擔金', acc: '活動分擔金', ev: ev }); });
+    else items.push({ lab: '活動分擔金', acc: '活動分擔金', ev: null });
+    if (only == null) items.push({ lab: CARE, acc: CARE, ev: null, care: true });
+    var extra = only != null ? [{ lab: '活動報名費（參考）', acc: '活動報名費', ev: only || GEN, ref: true }] : [];
+    var r5 = 5, flagged = [], ir = [];
+    function chCell(it, ch, r, c) {
+      var cond = it.ev != null;
+      var v = S(function (t) { var a = accOf(d, t.accountId); return a && a.type === 'income' && a.name === it.acc && churchOf(d, t) === ch && (!cond || evLabel(t) === it.ev); });
+      var f = 'SUMIFS(' + R('K') + ',' + R('E') + ',' + q(it.acc) + ',' + R('C') + ',"收入",' + R('G') + ',' + q(ch) + (cond ? ',' + R('F') + ',' + q(it.ev) : '') + ')';
+      return { f: f, v: v };
+    }
+    items.concat(extra).forEach(function (it, i) {
+      var r = r5 + i, z = i % 2 ? ZEBRA : WHITE, rowTot = 0;
+      st(wsCh.getCell(r, 1), it.lab, { bold: true, fill: z });
+      churches.forEach(function (ch, j) {
+        var c = 2 + j;
+        if (it.care && exempt.indexOf(ch) > -1) { st(wsCh.getCell(r, c), '免繳（支會）', { fill: z, h: 'center', color: 'FF7F7F7F' }); return; }
+        var x = chCell(it, ch, r, c); rowTot += x.v;
+        var bad = x.v === 0 && !it.ref;
+        st(wsCh.getCell(r, c), { formula: x.f, result: x.v }, { fill: bad ? BADBG : z, h: 'right', fmt: NUM, bold: bad, color: bad ? RED : 'FF000000' });
+        if (bad) flagged.push({ ch: ch, lab: it.lab });
+      });
+      st(wsCh.getCell(r, cTot), { formula: 'SUM(B' + r + ':' + L(cTot - 1) + r + ')', result: rowTot }, { bold: true, fill: z, h: 'right', fmt: NUM });
+      if (!it.ref) ir.push(r);
     });
-    ov.push(['總計', '', '', '', '', G[0], G[1], G[2], cnt]);
-    b.add(ov, '活動總覽', [28, 12, 12, 14, 18, 12, 12, 12, 10]);
-
-    var mx = [['活動', '收支別', '大分類', '會計科目', '筆數', '金額']];
-    names.forEach(function (nm) {
-      byAcc(d, evTxs(d, nm)).forEach(function (g) { mx.push([nm || GEN, g.type === 'income' ? '收入' : '支出', g.a ? g.a.category : '', g.a ? g.a.name : '未分類', g.cnt, g.amt]); });
+    var lastItem = r5 + items.length + extra.length - 1, rs = lastItem + 1;
+    st(wsCh.getCell(rs, 1), '各教會合計', { bold: true, fill: SUBF });
+    for (var cc = 2; cc <= cTot; cc++) {
+      var tot = 0;
+      for (var rr = 5; rr <= lastItem; rr++) { var cv2 = wsCh.getCell(rr, cc).value; if (cv2 && typeof cv2 === 'object' && 'result' in cv2) tot += n(cv2.result); }
+      st(wsCh.getCell(rs, cc), { formula: 'SUM(' + L(cc) + '5:' + L(cc) + lastItem + ')', result: tot }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+    }
+    try {
+      wsCh.addConditionalFormatting({ ref: 'B5:' + L(cTot - 1) + (r5 + items.length - 1), rules: [{ type: 'cellIs', operator: 'equal', formulae: [0], priority: 1,
+        style: { font: { bold: true, color: { argb: RED } }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: BADBG } } } }] });
+    } catch (e) {}
+    // 稽核備註區
+    var ar = rs + 2;
+    wsCh.mergeCells(ar, 1, ar, cTot); st(wsCh.getCell(ar, 1), '稽核備註區', { bold: true, color: WHITE, fill: NAVY });
+    function note(txt, bold, color) {
+      ar++; wsCh.mergeCells(ar, 1, ar, cTot);
+      st(wsCh.getCell(ar, 1), txt, { wrap: true, bold: !!bold, color: color || 'FF000000' });
+      wsCh.getRow(ar).height = Math.max(20, 16 * Math.ceil(txt.length / 70));
+    }
+    var byCh = {};
+    flagged.forEach(function (f) { (byCh[f.ch] = byCh[f.ch] || []).push(f.lab); });
+    var keys = Object.keys(byCh);
+    if (!keys.length) note('✔ 所有應繳項目皆已登錄。', true, GREEN);
+    keys.forEach(function (ch) { note('⚠ ' + chDisp(ch) + '：未登錄 ' + byCh[ch].join('、'), true, RED); });
+    var adj = {};
+    txs.filter(function (t) { return /補繳|補收|沖銷/.test((t.note || '') + (t.memo || '')); }).forEach(function (t) {
+      var key = churchOf(d, t) || '（未註明教會）'; (adj[key] = adj[key] || []).push(t.voucher + (/沖銷/.test((t.note || '') + (t.memo || '')) ? '（沖銷）' : ''));
     });
-    b.add(mx, '活動×科目彙總', [28, 8, 14, 22, 8, 14]);
+    Object.keys(adj).forEach(function (ch) { note('特殊傳票：' + chDisp(ch) + ' 有 ' + adj[ch].length + ' 筆補繳／沖銷紀錄，傳票號碼 ' + adj[ch].join('、'), false); });
+    note('（手動備註）　', false, 'FF7F7F7F'); note('（手動備註）　', false, 'FF7F7F7F');
+    link(wsCh.getCell(ar + 2, 1), '← 返回總覽', "'" + OV + "'!A1");
 
-    var all = [TXH];
-    names.forEach(function (nm) { evTxs(d, nm).forEach(function (t) { all.push(txRow(d, t)); }); });
-    b.add(all, '全部活動明細', TXW);
+    /* ----- 收支預決算表 ----- */
+    if (wsBg) {
+      var by = s.baseYear, cy = s.currentYear, T = totals(d);
+      titleBlock(wsBg, s.orgName + ' ' + by + ' 年度收支預決算暨 ' + cy + ' 年度預算表', sub, 8);
+      head(wsBg, 4, ['大分類', '會計科目', by + '預算', by + '決算', cy + '預算', cy + '實際', '預算差額', '執行率']);
+      var br = 5;
+      ['income', 'expense'].forEach(function (type) {
+        var tl = type === 'income' ? '收入' : '支出', cats = type === 'income' ? s.incomeCategories : s.expenseCategories, subs = [], G = [0, 0, 0, 0];
+        wsBg.mergeCells(br, 1, br, 8); st(wsBg.getCell(br, 1), '【' + tl + '部分】', { bold: true, color: WHITE, fill: 'FF2E75B6' }); br++;
+        (cats || []).forEach(function (cat) {
+          var accs = d.acc.filter(function (a) { return a.type === type && a.category === cat; });
+          if (!accs.length) return;
+          var g0 = br, S4 = [0, 0, 0, 0];
+          accs.forEach(function (a, ai) {
+            var zf = ai % 2 ? ZEBRA : WHITE, v = [n(a.b2025), a25(d, a), n(a.b2026), T.act(a)];
+            v.forEach(function (x, i) { S4[i] += x; });
+            st(wsBg.getCell(br, 1), ai === 0 ? cat : '', { bold: true, fill: zf }); st(wsBg.getCell(br, 2), a.name, { fill: zf });
+            st(wsBg.getCell(br, 3), v[0], { fill: zf, h: 'right', fmt: NUM }); st(wsBg.getCell(br, 4), v[1], { fill: zf, h: 'right', fmt: NUM });
+            st(wsBg.getCell(br, 5), v[2], { fill: zf, h: 'right', fmt: NUM });
+            st(wsBg.getCell(br, 6), { formula: 'SUMIFS(' + R('K') + ',' + R('E') + ',$B' + br + ',' + R('C') + ',"' + tl + '")+' + n(a.directActual), result: v[3] }, { fill: zf, h: 'right', fmt: NUM });
+            st(wsBg.getCell(br, 7), { formula: (type === 'income' ? 'F' + br + '-E' + br : 'E' + br + '-F' + br), result: type === 'income' ? v[3] - v[2] : v[2] - v[3] }, { fill: zf, h: 'right', fmt: NUM });
+            st(wsBg.getCell(br, 8), { formula: 'IF(E' + br + '=0,0,F' + br + '/E' + br + ')', result: v[2] ? v[3] / v[2] : 0 }, { fill: zf, h: 'right', fmt: PCT });
+            br++;
+          });
+          var g1 = br - 1;
+          st(wsBg.getCell(br, 1), '', { fill: SUBF }); st(wsBg.getCell(br, 2), cat + ' 小計', { bold: true, fill: SUBF });
+          [3, 4, 5, 6].forEach(function (c, i) { st(wsBg.getCell(br, c), { formula: 'SUM(' + L(c) + g0 + ':' + L(c) + g1 + ')', result: S4[i] }, { bold: true, fill: SUBF, h: 'right', fmt: NUM }); });
+          st(wsBg.getCell(br, 7), { formula: (type === 'income' ? 'F' + br + '-E' + br : 'E' + br + '-F' + br), result: type === 'income' ? S4[3] - S4[2] : S4[2] - S4[3] }, { bold: true, fill: SUBF, h: 'right', fmt: NUM });
+          st(wsBg.getCell(br, 8), { formula: 'IF(E' + br + '=0,0,F' + br + '/E' + br + ')', result: S4[2] ? S4[3] / S4[2] : 0 }, { bold: true, fill: SUBF, h: 'right', fmt: PCT });
+          subs.push(br); S4.forEach(function (x, i) { G[i] += x; }); br++;
+        });
+        st(wsBg.getCell(br, 1), '', { fill: NAVY }); st(wsBg.getCell(br, 2), tl + '總計', { bold: true, color: WHITE, fill: NAVY });
+        [3, 4, 5, 6].forEach(function (c, i) { st(wsBg.getCell(br, c), { formula: subs.length ? subs.map(function (x) { return L(c) + x; }).join('+') : '0', result: G[i] }, { bold: true, color: WHITE, fill: NAVY, h: 'right', fmt: NUM }); });
+        st(wsBg.getCell(br, 7), { formula: (type === 'income' ? 'F' + br + '-E' + br : 'E' + br + '-F' + br), result: type === 'income' ? G[3] - G[2] : G[2] - G[3] }, { bold: true, color: WHITE, fill: NAVY, h: 'right', fmt: NUM });
+        st(wsBg.getCell(br, 8), { formula: 'IF(E' + br + '=0,0,F' + br + '/E' + br + ')', result: G[2] ? G[3] / G[2] : 0 }, { bold: true, color: WHITE, fill: NAVY, h: 'right', fmt: PCT });
+        br += 2;
+      });
+      var sm = [['上年度結存金', T.prev, T.carry26], ['本年度收入', T.ia25, T.ia26], ['本年度支出', T.ea25, T.ea26], ['本年度結存金', T.carry25, T.bal26]];
+      head(wsBg, br, ['結存金彙總', '', by + ' 年度', cy + ' 年度']);
+      sm.forEach(function (x, i) {
+        st(wsBg.getCell(br + 1 + i, 1), x[0], { bold: true }); st(wsBg.getCell(br + 1 + i, 2), '');
+        st(wsBg.getCell(br + 1 + i, 3), x[1], { h: 'right', fmt: NUM }); st(wsBg.getCell(br + 1 + i, 4), x[2], { h: 'right', fmt: NUM, bold: i === 3 });
+      });
+      cfNet(wsBg, 'C' + (br + 4) + ':D' + (br + 4));
+      link(wsBg.getCell(br + 6, 1), '← 返回總覽', "'" + OV + "'!A1");
+    }
 
-    names.forEach(function (nm) { b.add(eventSheetRows(d, nm), '活動_' + (nm || '一般會務'), EVW); });
-    save(b, d, s.currentYear + '年度全部活動收支');
-  }
-
-  function selectedEvent() {
-    var tr = document.querySelector('#events-summary-body tr.bg-emerald-50[data-view-event]') || document.querySelector('#events-summary-body tr[data-view-event]');
-    return tr ? tr.getAttribute('data-view-event') : null;
-  }
-  function exportOneEvent(forced) {
-    var d = D(), s = d.s, name = forced != null ? forced : selectedEvent();
-    if (name === null || name === undefined) { toast('請先從左側選擇一場活動'); return; }
-    var b = Book(), txs = evTxs(d, name), r = eventSheetRows(d, name);
-    b.add(r, '活動摘要', EVW);
-    var inc = [TXH], exp = [TXH], all = [TXH];
-    txs.forEach(function (t) { var x = txRow(d, t); all.push(x); (t.type === 'income' ? inc : exp).push(x); });
-    b.add(inc, '收入明細', TXW); b.add(exp, '支出明細', TXW);
-    // 教會繳費
-    var shareAcc = d.acc.filter(function (a) { return a.type === 'income' && a.name === '活動分擔金'; })[0];
-    var regAcc = d.acc.filter(function (a) { return a.type === 'income' && a.name === '活動報名費'; })[0];
-    function mine(acc, ch) { return acc ? txs.filter(function (t) { return t.accountId === acc.id && ((t.party || '').trim() === ch || (t.memo || '').indexOf(ch) > -1); }) : []; }
-    function hc(t) { if (t.headcount) return n(t.headcount); var m = String(t.memo || '').match(/(\d+)\s*人/); return m ? Number(m[1]) : 0; }
-    var ch = [['教會', '活動分擔金', '活動報名費', '出席人數', '合計', '狀態']], sT = 0, rT = 0, pT = 0;
-    (s.churches || []).concat(['未分教會']).forEach(function (c) {
-      var sh = mine(shareAcc, c).reduce(function (x, t) { return x + n(t.amount); }, 0);
-      var rg = mine(regAcc, c), rs = rg.reduce(function (x, t) { return x + n(t.amount); }, 0), pp = rg.reduce(function (x, t) { return x + hc(t); }, 0);
-      if (c === '未分教會' && !rs && !sh) return;
-      sT += sh; rT += rs; pT += pp;
-      ch.push([c, sh, rs, pp, sh + rs, c === '未分教會' ? '直接登記' : (sh > 0 ? '分擔金已繳' : '分擔金未繳')]);
+    /* ----- 各活動明細分頁 ----- */
+    labels.forEach(function (lb, i) {
+      var ws = wsEv[i], ev = events[i], info = (s.eventInfo || {})[ev] || {};
+      var list = txs.filter(function (t) { return evLabel(t) === lb; });
+      var cols = 10, heads = ['日期', '傳票號碼', '收支別', '大分類', '會計科目', '摘要', '對象／經手人', '帳戶別', '金額', '備註'];
+      link(ws.getCell(1, 1), '← 返回總覽', "'" + OV + "'!A1");
+      ws.mergeCells(1, 2, 1, cols); st(ws.getCell(1, 2), s.orgName + ' ' + s.currentYear + ' — ' + lb + ' 收支明細', { bold: true, size: 14, color: WHITE, fill: NAVY, nob: true, h: 'center' });
+      ws.getRow(1).height = 28;
+      ws.mergeCells(2, 1, 2, cols);
+      st(ws.getCell(2, 1), '活動日期：' + ((info.date || '—') + (info.endDate && info.endDate !== info.date ? ' ~ ' + info.endDate : '')) + '　｜　時間：' + (info.time || '—') + '　｜　地點：' + (info.location || '—'), { fill: SUBF, nob: true, h: 'center', color: 'FF44546A' });
+      var dr0 = 7, dr1 = dr0 + Math.max(list.length, 1) - 1;
+      var rI = list.filter(isI).reduce(function (x, t) { return x + n(t.amount); }, 0), rE = list.filter(function (t) { return !isI(t); }).reduce(function (x, t) { return x + n(t.amount); }, 0);
+      var rngC = '$C$' + dr0 + ':$C$' + dr1, rngI = '$I$' + dr0 + ':$I$' + dr1;
+      st(ws.getCell(4, 1), '總收入', { bold: true, fill: SUBF, h: 'center' }); st(ws.getCell(4, 2), { formula: 'SUMIF(' + rngC + ',"收入",' + rngI + ')', result: rI }, { bold: true, h: 'right', fmt: NUM });
+      st(ws.getCell(4, 4), '總支出', { bold: true, fill: SUBF, h: 'center' }); st(ws.getCell(4, 5), { formula: 'SUMIF(' + rngC + ',"支出",' + rngI + ')', result: rE }, { bold: true, h: 'right', fmt: NUM });
+      st(ws.getCell(4, 7), '淨結餘', { bold: true, fill: SUBF, h: 'center' }); st(ws.getCell(4, 8), { formula: 'B4-E4', result: rI - rE }, { bold: true, h: 'right', fmt: NUM });
+      st(ws.getCell(4, 9), { formula: 'IF(B4=0,0,H4/B4)', result: rI ? (rI - rE) / rI : 0 }, { h: 'right', fmt: PCT });
+      st(ws.getCell(4, 10), '← 結餘率', { nob: true, italic: true, color: 'FF7F7F7F', size: 9 });
+      cfNet(ws, 'H4');
+      head(ws, 6, heads);
+      if (!list.length) { ws.mergeCells(7, 1, 7, cols); st(ws.getCell(7, 1), '此活動尚無收支明細', { h: 'center', color: 'FF7F7F7F' }); }
+      list.forEach(function (t, k) {
+        var a = accOf(d, t.accountId), z = k % 2 ? ZEBRA : WHITE;
+        [t.date, t.voucher, isI(t) ? '收入' : '支出', a ? a.category : '', a ? a.name : '未分類', t.memo || '', t.party || '', t.wallet || '', n(t.amount), t.note || ''].forEach(function (v, c) {
+          st(ws.getCell(7 + k, c + 1), v, { fill: z, h: c === 8 ? 'right' : (c === 2 ? 'center' : 'left'), fmt: c === 8 ? NUM : null,
+            color: c === 8 ? (isI(t) ? GREEN : RED) : 'FF000000' });
+        });
+      });
+      ws.autoFilter = 'A6:J6';
+      // 科目小計
+      var sr = dr1 + 3, groups = {}, ord = [];
+      list.forEach(function (t) { var a = accOf(d, t.accountId), k2 = t.type + '|' + (a ? a.name : '未分類'); if (!groups[k2]) { groups[k2] = { t: isI(t) ? '收入' : '支出', cat: a ? a.category : '', name: a ? a.name : '未分類', cnt: 0, amt: 0 }; ord.push(k2); } groups[k2].cnt++; groups[k2].amt += n(t.amount); });
+      ws.mergeCells(sr, 1, sr, 5); st(ws.getCell(sr, 1), '科目小計', { bold: true, color: WHITE, fill: NAVY });
+      head(ws, sr + 1, ['收支別', '大分類', '會計科目', '筆數', '金額'], 1);
+      ord.forEach(function (k2, j) {
+        var g = groups[k2], rr2 = sr + 2 + j, z = j % 2 ? ZEBRA : WHITE;
+        st(ws.getCell(rr2, 1), g.t, { fill: z, h: 'center' }); st(ws.getCell(rr2, 2), g.cat, { fill: z }); st(ws.getCell(rr2, 3), g.name, { fill: z });
+        st(ws.getCell(rr2, 4), { formula: 'COUNTIFS(' + rngC + ',A' + rr2 + ',$E$' + dr0 + ':$E$' + dr1 + ',C' + rr2 + ')', result: g.cnt }, { fill: z, h: 'right', fmt: '#,##0' });
+        st(ws.getCell(rr2, 5), { formula: 'SUMIFS(' + rngI + ',' + rngC + ',A' + rr2 + ',$E$' + dr0 + ':$E$' + dr1 + ',C' + rr2 + ')', result: g.amt }, { fill: z, h: 'right', fmt: NUM });
+      });
     });
-    ch.push(['合計', sT, rT, pT, sT + rT, '']);
-    b.add(ch, '教會繳費', [16, 14, 14, 10, 14, 14]);
-    b.add(all, '全部明細', TXW);
-    save(b, d, (name || '一般會務') + '_活動收支(細項)');
+
+    wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: opt.activeTab || 0, visibility: 'visible' }];
+    return wb;
   }
 
-  /* ---------- 4. 會議點名 ---------- */
+  /* ============================================================
+     其他報表（同一套樣式）
+  ============================================================ */
+  function simpleBook(d, label) {
+    var wb = newBook(d);
+    return { wb: wb, label: label, used: {},
+      sheet: function (name, widths, ttl, sub, opt) {
+        var ws = newSheet(wb, uniqName(this.used, name), { w: widths, y: 4, printRow: '4:4', tab: (opt && opt.tab) || NAVY });
+        titleBlock(ws, ttl, sub, widths.length); return ws;
+      } };
+  }
+  function subLine(d) { return '統計基準日：' + todayDash() + '　｜　單位：新臺幣元'; }
+
+  function exportExpDetail() {
+    var d = D(), s = d.s, by = s.baseYear, cy = s.currentYear, B = simpleBook(d);
+    var sel = document.getElementById('expdetail-cat-filter'), f = sel ? sel.value : 'all';
+    var cats = f === 'all' ? s.expenseCategories : [f], T = totals(d);
+    var ws = B.sheet('支出彙總', [14, 26, 14, 14, 14, 14, 10, 8], s.orgName + ' ' + cy + ' 年度支出明細表（附件）', '範圍：' + (f === 'all' ? '全部支出分類' : f) + '　｜　' + subLine(d));
+    var rows = [], G = [0, 0, 0, 0, 0];
+    cats.forEach(function (cat) {
+      var accs = d.acc.filter(function (a) { return a.type === 'expense' && a.category === cat; }), C = [0, 0, 0, 0];
+      accs.forEach(function (a, i) {
+        var x = a25(d, a), bu = n(a.b2026), ac = T.act(a), c = d.tx.filter(function (t) { return t.accountId === a.id; }).length;
+        rows.push([i === 0 ? cat : '', a.name, x, bu, ac, bu - ac, bu ? ac / bu : 0, c]); C[0] += x; C[1] += bu; C[2] += ac; C[3] += c;
+      });
+      if (accs.length) { rows.push({ total: 1, vals: [cat + ' 小計', '', C[0], C[1], C[2], C[1] - C[2], C[1] ? C[2] / C[1] : 0, C[3]] }); C.forEach(function (x, i) { G[i] += x; }); }
+    });
+    rows.push({ total: 1, vals: ['支出總計', '', G[0], G[1], G[2], G[1] - G[2], G[1] ? G[2] / G[1] : 0, G[3]] });
+    table(ws, 4, ['大分類', '支出科目', by + ' 決算', cy + ' 預算', cy + ' 實際', '預算差額', '執行率', '筆數'], rows, ['t', 't', 'n', 'n', 'n', 'n', 'p', 'n']);
+    cfNet(ws, 'F5:F' + (4 + rows.length));
+    cats.forEach(function (cat) {
+      var accs = d.acc.filter(function (a) { return a.type === 'expense' && a.category === cat; });
+      if (!accs.length) return;
+      var w2 = B.sheet(cat, [6, 12, 12, 38, 18, 20, 8, 12, 24], cat + ' — 逐筆支出明細', subLine(d));
+      var r = 4, CT = 0;
+      accs.forEach(function (a) {
+        var ac = T.act(a), bu = n(a.b2026);
+        w2.mergeCells(r, 1, r, 9); st(w2.getCell(r, 1), a.name + '　｜　' + cy + ' 預算 ' + bu.toLocaleString() + '　實際 ' + ac.toLocaleString() + '　差額 ' + (bu - ac).toLocaleString(), { bold: true, color: WHITE, fill: 'FF2E75B6' });
+        var list = sortTx(d.tx.filter(function (t) { return t.accountId === a.id; })), rr = [], i = 0;
+        list.forEach(function (t) { rr.push([++i, t.date, t.voucher, t.memo || '', t.party || '', t.eventName || '', t.wallet || '', n(t.amount), t.note || '']); });
+        if (n(a.directActual)) rr.push([++i, '', '', '預算表直接登打金額（未建傳票）', '', '', '', n(a.directActual), '']);
+        if (!i) rr.push(['', '', '', '本年度尚無支出紀錄', '', '', '', 0, '']);
+        rr.push({ total: 1, vals: ['', '', '', a.name + ' 小計（' + i + ' 筆）', '', '', '', ac, ''] });
+        r = table(w2, r + 1, ['序', '日期', '傳票號碼', '摘要', '對象／廠商', '活動', '帳戶', '金額', '備註'], rr, ['c', 't', 't', 't', 't', 't', 't', 'n', 't']) + 1; CT += ac;
+      });
+      st(w2.getCell(r, 4), cat + ' 合計', { bold: true, fill: NAVY, color: WHITE }); st(w2.getCell(r, 8), CT, { bold: true, fill: NAVY, color: WHITE, h: 'right', fmt: NUM });
+    });
+    return download(B.wb, s.orgName + '_' + cy + '年度支出明細表_' + todayStr() + '.xlsx');
+  }
+
   function roleName(d, role) {
     var o = d.s.officers || {};
     return (o[role] || (role === '區會長' ? d.s.presidentName : role === '會計' ? d.s.accountantName : role === '出納' ? d.s.treasurerName : '') || '').trim();
   }
-  function signRows(d) {
-    return [[], ['區會長：' + roleName(d, '區會長'), '', '會計：' + roleName(d, '會計'), '', '出納：' + roleName(d, '出納')]];
+  function signLine(ws, r, d, ncols) {
+    ws.mergeCells(r, 1, r, ncols);
+    st(ws.getCell(r, 1), '區會長：' + roleName(d, '區會長') + '　　　　　會計：' + roleName(d, '會計') + '　　　　　出納：' + roleName(d, '出納'), { nob: true, bold: true, size: 11 });
+    ws.getRow(r).height = 28;
   }
   function exportMeetings() {
-    var d = D(), s = d.s, b = Book(), ms = d.mt.slice().sort(function (a, c) { return (a.date || '').localeCompare(c.date || ''); });
+    var d = D(), s = d.s, B = simpleBook(d), ms = d.mt.slice().sort(function (a, b) { return (a.date || '').localeCompare(b.date || ''); });
     if (!ms.length) { toast('尚無會議點名紀錄'); return; }
-    var list = [[s.orgName + ' ' + s.currentYear + ' 年度 — 會議點名暨會議費發放紀錄'], [],
-      ['日期', '會議名稱', '地點', '出席人數', '每人會議費', '會議費總額', '入帳狀態', '出席幹部']];
-    var gp = 0, gt = 0;
+    var ws = B.sheet('會議紀錄', [12, 28, 16, 10, 12, 14, 10, 60], s.orgName + ' ' + s.currentYear + ' 年度 — 會議點名暨會議費發放紀錄', subLine(d));
+    var rows = [], gp = 0, gt = 0;
     ms.forEach(function (m) {
-      var at = (m.attendees || []);
-      list.push([m.date, m.title, m.location || '', at.length, n(m.feePerPerson), n(m.totalFee), m.txId ? '已入帳' : '僅點名',
-        at.map(function (a) { return a.name ? a.role + '(' + a.name + ')' : a.role; }).join('、')]);
-      gp += at.length; gt += n(m.totalFee);
+      var at = m.attendees || []; gp += at.length; gt += n(m.totalFee);
+      rows.push([m.date, m.title, m.location || '', at.length, n(m.feePerPerson), n(m.totalFee), m.txId ? '已入帳' : '僅點名', at.map(function (a) { return a.name ? a.role + '(' + a.name + ')' : a.role; }).join('、')]);
     });
-    list.push(['合計', '', '', gp, '', gt, '', '']);
-    b.add(list, '會議紀錄', [12, 28, 16, 10, 12, 14, 10, 60]);
+    rows.push({ total: 1, vals: ['合計', '', '', gp, '', gt, '', ''] });
+    table(ws, 4, ['日期', '會議名稱', '地點', '出席人數', '每人會議費', '會議費總額', '入帳狀態', '出席幹部'], rows, ['t', 't', 't', 'n', 'n', 'n', 'c', 'w']);
 
-    var mat = [[s.currentYear + ' 年度 會議出席暨會議費領據總表'], ['統計年度：' + s.currentYear + '　共 ' + ms.length + ' 次會議'], [],
-      ['項次', '職稱', '姓名'].concat(ms.map(function (m) { return m.date + ' ' + m.title; })).concat(['年度合計', '領款人簽章'])];
-    var colT = ms.map(function () { return 0; }), colC = ms.map(function () { return 0; }), grand = 0;
+    var w2 = B.sheet('年度領據總表', [6, 14, 12].concat(ms.map(function () { return 17; })).concat([13, 16]), s.currentYear + ' 年度 會議出席暨會議費領據總表', '共召開 ' + ms.length + ' 次會議　｜　' + subLine(d));
+    var colT = ms.map(function () { return 0; }), colC = ms.map(function () { return 0; }), grand = 0, rr = [];
     ROLES.forEach(function (role, i) {
       var tot = 0;
-      var cells = ms.map(function (m, k) {
-        var ok = (m.attendees || []).some(function (a) { return a.role === role; });
-        if (!ok) return '—';
-        var f = n(m.feePerPerson); tot += f; colT[k] += f; colC[k]++; return f;
-      });
-      grand += tot;
-      mat.push([i + 1, role, roleName(d, role)].concat(cells).concat([tot, '']));
+      var cells = ms.map(function (m, k) { var ok = (m.attendees || []).some(function (a) { return a.role === role; }); if (!ok) return '—'; var f = n(m.feePerPerson); tot += f; colT[k] += f; colC[k]++; return f; });
+      grand += tot; rr.push([i + 1, role, roleName(d, role)].concat(cells).concat([tot, '']));
     });
-    mat.push(['', '各次合計', ''].concat(colT).concat([grand, '']));
-    mat.push(['', '出席人數', ''].concat(colC).concat(['', '']));
-    signRows(d).forEach(function (r) { mat.push(r); });
-    b.add(mat, '年度領據總表', [6, 14, 12].concat(ms.map(function () { return 18; })).concat([12, 16]));
+    rr.push({ total: 1, vals: ['', '各次合計', ''].concat(colT).concat([grand, '']) });
+    rr.push({ total: 1, vals: ['', '出席人數', ''].concat(colC).concat(['', '']) });
+    var fm = ['c', 't', 't'].concat(ms.map(function () { return 'n'; })).concat(['n', 't']);
+    var end = table(w2, 4, ['項次', '職稱', '姓名'].concat(ms.map(function (m) { return m.date + '\n' + m.title; })).concat(['年度合計', '領款人簽章']), rr, fm);
+    w2.getRow(4).height = 40; signLine(w2, end + 1, d, fm.length);
 
-    var det = [['日期', '會議名稱', '職稱', '姓名', '出席', '應領金額']];
-    ms.forEach(function (m) {
-      ROLES.forEach(function (role) {
-        var a = (m.attendees || []).filter(function (x) { return x.role === role; })[0];
-        det.push([m.date, m.title, role, (a && a.name) || roleName(d, role), a ? '出席' : '未出席', a ? n(m.feePerPerson) : 0]);
-      });
-    });
-    b.add(det, '點名明細', [12, 28, 14, 12, 8, 12]);
-    save(b, d, s.currentYear + '年度會議點名暨會議費');
+    var w3 = B.sheet('點名明細', [12, 28, 14, 12, 8, 12], '會議點名明細', subLine(d)), det = [];
+    ms.forEach(function (m) { ROLES.forEach(function (role) { var a = (m.attendees || []).filter(function (x) { return x.role === role; })[0]; det.push([m.date, m.title, role, (a && a.name) || roleName(d, role), a ? '出席' : '未出席', a ? n(m.feePerPerson) : 0]); }); });
+    table(w3, 4, ['日期', '會議名稱', '職稱', '姓名', '出席', '應領金額'], det, ['t', 't', 't', 't', 'c', 'n']);
+    return download(B.wb, s.orgName + '_' + s.currentYear + '年度會議點名暨會議費_' + todayStr() + '.xlsx');
   }
-  function exportAnnualReceipt() { exportMeetings(); }
   function exportOneReceipt(id) {
     var d = D(), s = d.s, m = d.mt.filter(function (x) { return x.id === id; })[0];
     if (!m) return;
-    var att = {}; (m.attendees || []).forEach(function (a) { att[a.role] = a.name; });
-    var rows = [[s.orgName + ' — 出席簽到暨會議費領據清冊'],
-      ['會議名稱：' + m.title, '日期：' + m.date, '地點：' + (m.location || '—'), '標準：$' + n(m.feePerPerson).toLocaleString() + ' / 人'], [],
-      ['項次', '職稱', '姓名', '出席狀況', '應領金額', '領款人簽章']];
-    ROLES.forEach(function (role, i) {
-      var ok = role in att;
-      rows.push([i + 1, role, (att[role] || roleName(d, role)), ok ? '出席' : '未出席', ok ? n(m.feePerPerson) : 0, '']);
-    });
-    rows.push(['', '合計', '', (m.attendees || []).length + ' 人出席', n(m.totalFee), '']);
-    signRows(d).forEach(function (r) { rows.push(r); });
-    var b = Book(); b.add(rows, '領據清冊', [6, 14, 12, 12, 12, 20]);
-    save(b, d, m.title + '_領據清冊');
+    var B = simpleBook(d), att = {}; (m.attendees || []).forEach(function (a) { att[a.role] = a.name; });
+    var ws = B.sheet('領據清冊', [6, 14, 14, 12, 14, 22], s.orgName + ' — 出席簽到暨會議費領據清冊', '會議：' + m.title + '　｜　日期：' + m.date + '　｜　地點：' + (m.location || '—') + '　｜　標準：$' + n(m.feePerPerson).toLocaleString() + '/人');
+    var rows = ROLES.map(function (role, i) { var ok = role in att; return [i + 1, role, att[role] || roleName(d, role), ok ? '出席' : '未出席', ok ? n(m.feePerPerson) : 0, '']; });
+    rows.push({ total: 1, vals: ['', '合計', '', (m.attendees || []).length + ' 人出席', n(m.totalFee), ''] });
+    var end = table(ws, 4, ['項次', '職稱', '姓名', '出席狀況', '應領金額', '領款人簽章'], rows, ['c', 't', 't', 'c', 'n', 't']);
+    signLine(ws, end + 1, d, 6);
+    return download(B.wb, s.orgName + '_' + m.title + '_領據清冊_' + todayStr() + '.xlsx');
   }
 
-  /* ---------- 5. 教會繳費 ---------- */
-  function exportChurches() {
-    var d = D(), s = d.s, b = Book(), events = s.events || [], ex = s.exemptChurches || [];
-    function A(nm) { return d.acc.filter(function (a) { return a.type === 'income' && a.name === nm; })[0]; }
-    var annual = A('年度負擔金'), share = A('活動分擔金'), care = A(CARE);
-    function mine(acc, ch) { return acc ? d.tx.filter(function (t) { return t.accountId === acc.id && ((t.party || '').trim() === ch || (t.memo || '').indexOf(ch) > -1); }) : []; }
-    function sm(l) { return l.reduce(function (x, t) { return x + n(t.amount); }, 0); }
-    var r = s.feeRates || {};
-    var rows = [[s.orgName + ' ' + s.currentYear + ' 年度 — 各教會繳費狀況總表'],
-      ['現行標準：年度負擔金 $' + n(r.annualFee).toLocaleString() + '/間　活動分擔金 $' + n(r.eventShareFee).toLocaleString() + '/間　關懷金 $' + n(r.careFee).toLocaleString() + '/間（支會免繳）'], [],
-      ['項次', '教會名稱', '年度負擔金', CARE, '活動分擔金', '已繳活動場次', '合計', '繳費狀態', '待催繳項目']];
-    var T = [0, 0, 0, 0], unpaid = [['教會', '待催繳項目']];
-    (s.churches || []).forEach(function (ch, i) {
-      var an = sm(mine(annual, ch)), ca = sm(mine(care, ch)), shT = mine(share, ch), sh = sm(shT);
-      var paidEv = events.filter(function (ev) { return shT.some(function (t) { return (t.eventName || '') === ev || (t.memo || '').indexOf(ev) > -1; }); });
-      var miss = [], isEx = ex.indexOf(ch) > -1;
-      if (an <= 0) miss.push('年度負擔金');
-      if (!isEx && care && ca <= 0) miss.push(CARE);
-      var lack = events.filter(function (ev) { return paidEv.indexOf(ev) < 0; });
-      if (events.length && lack.length) miss.push('活動分擔金(' + lack.join('、') + ')');
-      rows.push([i + 1, ch, an > 0 ? an : '未繳', isEx ? (ca > 0 ? ca : '免繳（支會）') : (ca > 0 ? ca : '未繳'), sh > 0 ? sh : '未繳',
-        events.length ? paidEv.length + '/' + events.length : '', an + ca + sh, miss.length ? '待催繳' : '已繳清', miss.join('；')]);
-      if (miss.length) unpaid.push([ch, miss.join('；')]);
-      T[0] += an; T[1] += ca; T[2] += sh; T[3] += an + ca + sh;
-    });
-    rows.push(['', '合計', T[0], T[1], T[2], '', T[3], '', '']);
-    b.add(rows, '教會繳費總表', [6, 14, 14, 18, 14, 12, 14, 12, 50]);
-    if (unpaid.length === 1) unpaid.push(['所有教會皆已繳清', '']);
-    b.add(unpaid, '待催繳清單', [16, 70]);
-
-    var mx = [['教會'].concat(events).concat(['已繳場次'])];
-    (s.churches || []).forEach(function (ch) {
-      var shT = mine(share, ch), c = 0;
-      var cells = events.map(function (ev) {
-        var l = shT.filter(function (t) { return (t.eventName || '') === ev || (t.memo || '').indexOf(ev) > -1; });
-        if (l.length) { c++; return sm(l); } return '未繳';
-      });
-      mx.push([ch].concat(cells).concat([c + '/' + events.length]));
-    });
-    b.add(mx, '活動分擔金矩陣', [14].concat(events.map(function () { return 18; })).concat([12]));
-
-    var ids = [annual, share, A('活動報名費'), care].filter(Boolean).map(function (a) { return a.id; });
-    var det = [['日期', '傳票號碼', '會計科目', '教會／對象', '所屬活動', '摘要', '帳戶', '金額']];
-    sortTx(d.tx.filter(function (t) { return ids.indexOf(t.accountId) > -1; })).forEach(function (t) {
-      var a = accOf(d, t.accountId);
-      det.push([t.date, t.voucher, a ? a.name : '', t.party || '', t.eventName || '', t.memo, t.wallet, n(t.amount)]);
-    });
-    b.add(det, '繳費明細', [12, 12, 18, 14, 22, 44, 8, 12]);
-
-    var hs = [['調整日期', '年度負擔金', '活動分擔金', '報名費/人', '關懷金', '調整備註']];
-    (s.feeHistory || []).forEach(function (h) { var x = h.newRates || {}; hs.push([h.date, n(x.annualFee), n(x.eventShareFee), n(x.regFeePerPerson), n(x.careFee), h.note]); });
-    if (hs.length === 1) hs.push(['尚無費用調整紀錄', '', '', '', '', '']);
-    b.add(hs, '收費標準調整紀錄', [12, 12, 12, 12, 10, 50]);
-    save(b, d, s.currentYear + '年度教會繳費催繳統計');
-  }
-
-  /* ---------- 6. 流水帳（依目前篩選條件） ---------- */
   function exportJournal() {
-    var d = D(), s = d.s, b = Book();
-    var q = ((document.getElementById('filter-search') || {}).value || '').trim().toLowerCase();
-    var ft = (document.getElementById('filter-type') || {}).value || 'all';
-    var fw = (document.getElementById('filter-wallet') || {}).value || 'all';
+    var d = D(), s = d.s, B = simpleBook(d);
+    var qv = ((document.getElementById('filter-search') || {}).value || '').trim().toLowerCase(), ft = (document.getElementById('filter-type') || {}).value || 'all', fw = (document.getElementById('filter-wallet') || {}).value || 'all';
     var list = sortTx(d.tx.filter(function (t) {
-      if (ft !== 'all' && t.type !== ft) return false;
-      if (fw !== 'all' && t.wallet !== fw) return false;
-      if (q) {
-        var a = accOf(d, t.accountId);
-        if ((t.voucher + ' ' + t.memo + ' ' + (t.party || '') + ' ' + (t.note || '') + ' ' + (a ? a.name : '')).toLowerCase().indexOf(q) < 0) return false;
-      }
+      if (ft !== 'all' && t.type !== ft) return false; if (fw !== 'all' && t.wallet !== fw) return false;
+      if (qv) { var a = accOf(d, t.accountId); if ((t.voucher + ' ' + t.memo + ' ' + (t.party || '') + ' ' + (t.note || '') + ' ' + (a ? a.name : '')).toLowerCase().indexOf(qv) < 0) return false; }
       return true;
     }));
-    var rows = [TXH], i = 0, e = 0;
-    list.forEach(function (t) { rows.push(txRow(d, t)); if (t.type === 'income') i += n(t.amount); else e += n(t.amount); });
-    rows.push(['', '', '', '', '', '收入合計', '', '', '', i, '']); rows.push(['', '', '', '', '', '支出合計', '', '', '', e, '']); rows.push(['', '', '', '', '', '淨額', '', '', '', i - e, '']);
-    b.add(rows, '流水帳', TXW);
-    b.add([['收支別', '大分類', '會計科目', '筆數', '金額']].concat(byAcc(d, list).map(function (g) {
-      return [g.type === 'income' ? '收入' : '支出', g.a ? g.a.category : '', g.a ? g.a.name : '未分類', g.cnt, g.amt];
-    })), '科目彙總', [8, 14, 22, 8, 14]);
-    save(b, d, s.currentYear + '年度收支流水帳');
+    var ws = B.sheet('流水帳', DW, s.orgName + ' ' + s.currentYear + ' 年度收支流水帳', subLine(d) + '　｜　共 ' + list.length + ' 筆（依目前篩選條件）');
+    var i = 0, e = 0;
+    var rows = list.map(function (t) { if (t.type === 'income') i += n(t.amount); else e += n(t.amount); return detRow(d, t); });
+    rows.push({ total: 1, vals: ['', '', '', '', '', '', '', '收入合計', '', '', i, ''] }); rows.push({ total: 1, vals: ['', '', '', '', '', '', '', '支出合計', '', '', e, ''] }); rows.push({ total: 1, vals: ['', '', '', '', '', '', '', '淨額', '', '', i - e, ''] });
+    table(ws, 4, DH, rows, ['t', 't', 'c', 't', 't', 't', 't', 't', 't', 't', 'n', 't']);
+    ws.autoFilter = 'A4:L4'; cfNet(ws, 'K' + (5 + list.length + 2));
+    var w2 = B.sheet('科目彙總', [8, 14, 22, 8, 14], '科目彙總', subLine(d)), g = {}, ord = [];
+    list.forEach(function (t) { var a = accOf(d, t.accountId), k = t.type + '|' + t.accountId; if (!g[k]) { g[k] = { t: t.type === 'income' ? '收入' : '支出', c: a ? a.category : '', n: a ? a.name : '未分類', cnt: 0, amt: 0 }; ord.push(k); } g[k].cnt++; g[k].amt += n(t.amount); });
+    table(w2, 4, ['收支別', '大分類', '會計科目', '筆數', '金額'], ord.map(function (k) { return [g[k].t, g[k].c, g[k].n, g[k].cnt, g[k].amt]; }), ['c', 't', 't', 'n', 'n']);
+    return download(B.wb, s.orgName + '_' + s.currentYear + '年度收支流水帳_' + todayStr() + '.xlsx');
   }
 
-  /* ---------- 7. 歷年封存 ---------- */
   function exportArchive(year) {
     var d = D(), a = d.arch.filter(function (x) { return Number(x.year) === Number(year); })[0];
     if (!a) return;
-    var b = Book(), sm = a.summary || {};
-    b.add([[a.orgName + ' ' + a.year + ' 年度結算封存'], ['封存時間', a.closedAt || ''], ['期初結存金', n(sm.openingCarryover)], ['總收入', n(sm.income)], ['總支出', n(sm.expense)], ['期末結存金', n(sm.closingBalance)]], '年度摘要', [16, 30]);
-    var snap = a.accountsSnapshot || [];
-    var rows = [TXH];
-    sortTx(a.transactions || []).forEach(function (t) {
-      var ac = snap.filter(function (x) { return x.id === t.accountId; })[0];
-      rows.push([t.date, t.voucher, t.type === 'income' ? '收入' : '支出', ac ? ac.category : '', ac ? ac.name : '', t.memo, t.party || '', t.eventName || '一般會務', t.wallet, n(t.amount), t.note || '']);
-    });
-    b.add(rows, '流水帳', TXW);
-    var al = [['收支別', '大分類', '科目名稱', '預算', '實際']];
-    snap.forEach(function (x) {
-      var sumTx = (a.transactions || []).filter(function (t) { return t.accountId === x.id; }).reduce(function (s2, t) { return s2 + n(t.amount); }, 0);
-      al.push([x.type === 'income' ? '收入' : '支出', x.category, x.name, n(x.b2026), sumTx + n(x.directActual)]);
-    });
-    b.add(al, '科目快照', [8, 14, 24, 12, 12]);
-    XLSX.writeFile(b.wb, a.orgName + '_' + a.year + '年度封存_' + todayStr() + '.xlsx');
-    toast('已產生 ' + a.year + ' 年度封存 Excel');
+    var B = simpleBook(d), sm = a.summary || {}, snap = a.accountsSnapshot || [];
+    var ws = B.sheet('年度摘要', [20, 22], a.orgName + ' ' + a.year + ' 年度結算封存', '封存時間：' + (a.closedAt || ''));
+    table(ws, 4, ['項目', '金額'], [['期初結存金', n(sm.openingCarryover)], ['總收入', n(sm.income)], ['總支出', n(sm.expense)], { total: 1, vals: ['期末結存金', n(sm.closingBalance)] }], ['t', 'n']);
+    var w2 = B.sheet('流水帳', DW, a.year + ' 年度流水帳', '共 ' + (a.transactions || []).length + ' 筆');
+    var rows = sortTx(a.transactions || []).map(function (t) { var ac = snap.filter(function (x) { return x.id === t.accountId; })[0]; return [t.date, t.voucher, t.type === 'income' ? '收入' : '支出', ac ? ac.category : '', ac ? ac.name : '', t.eventName || GEN, t.party || '', t.memo || '', t.party || '', t.wallet || '', n(t.amount), t.note || '']; });
+    table(w2, 4, DH, rows, ['t', 't', 'c', 't', 't', 't', 't', 't', 't', 't', 'n', 't']);
+    var w3 = B.sheet('科目快照', [8, 14, 24, 12, 12], a.year + ' 年度科目快照', ''), tl = a.transactions || [];
+    table(w3, 4, ['收支別', '大分類', '科目名稱', '預算', '實際'], snap.map(function (x) { return [x.type === 'income' ? '收入' : '支出', x.category, x.name, n(x.b2026), tl.filter(function (t) { return t.accountId === x.id; }).reduce(function (z, t) { return z + n(t.amount); }, 0) + n(x.directActual)]; }), ['c', 't', 't', 'n', 'n']);
+    return download(B.wb, a.orgName + '_' + a.year + '年度封存_' + todayStr() + '.xlsx');
   }
 
-  /* ---------- 接管按鈕（capture 階段，優先於原本的列印／CSV 行為） ---------- */
+  /* ---------- 選取中的活動 ---------- */
+  function selectedEvent() {
+    var tr = document.querySelector('#events-summary-body tr.bg-emerald-50[data-view-event]') || document.querySelector('#events-summary-body tr[data-view-event]');
+    return tr ? tr.getAttribute('data-view-event') : null;
+  }
+  function mainDownload(opt, label) {
+    var d = D(), wb = buildMain(opt);
+    return download(wb, d.s.orgName + '_' + d.s.currentYear + '年度' + label + '_' + todayStr() + '.xlsx');
+  }
+
+  /* ---------- 接管按鈕 ---------- */
   var MAP = {
-    'btn-print-report': exportReport, 'btn-export-report-csv': exportReport,
+    'btn-print-report': function () { return mainDownload({}, '收支報表'); },
+    'btn-export-report-csv': function () { return mainDownload({}, '收支報表'); },
     'btn-print-expdetail': exportExpDetail,
-    'btn-print-events': exportAllEvents, 'btn-export-event-csv': function () { exportOneEvent(); },
-    'btn-print-meetings': exportMeetings, 'btn-annual-receipt': exportAnnualReceipt,
-    'btn-print-churches': exportChurches, 'btn-export-journal': exportJournal
+    'btn-print-events': function () { return mainDownload({}, '全部活動收支報表'); },
+    'btn-export-event-csv': function () {
+      var ev = selectedEvent(); if (ev === null) { toast('請先從左側選擇一場活動'); return; }
+      return mainDownload({ only: ev }, (ev || GEN) + '_活動收支(細項)');
+    },
+    'btn-print-meetings': exportMeetings, 'btn-annual-receipt': exportMeetings,
+    'btn-print-churches': function () { return mainDownload({ activeTab: 2 }, '教會繳費對帳報表'); },
+    'btn-export-journal': exportJournal
   };
+  function guard(fn) {
+    if (!window.ExcelJS) { toast('Excel 元件尚未載入，請確認網路後重新整理頁面'); return; }
+    try { var p = fn(); if (p && p.catch) p.catch(function (err) { console.error(err); toast('匯出失敗：' + err.message); }); }
+    catch (err) { console.error(err); toast('匯出失敗：' + err.message); }
+  }
   document.addEventListener('click', function (e) {
-    var t = e.target;
-    var el = t.closest && t.closest('button');
+    var el = e.target.closest && e.target.closest('button');
     if (!el) return;
     var fn = el.id && MAP[el.id];
-    if (!fn) {
-      var rc = el.closest('[data-mtg-receipt]');
-      if (rc && el.hasAttribute('data-mtg-receipt')) fn = function () { exportOneReceipt(el.getAttribute('data-mtg-receipt')); };
-      else if (el.classList.contains('btn-export-arch')) fn = function () { exportArchive(el.getAttribute('data-arch-year')); };
-    }
+    if (!fn && el.hasAttribute('data-mtg-receipt')) fn = function () { return exportOneReceipt(el.getAttribute('data-mtg-receipt')); };
+    if (!fn && el.classList.contains('btn-export-arch')) fn = function () { return exportArchive(el.getAttribute('data-arch-year')); };
     if (!fn) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    guard(fn)();
+    guard(fn);
   }, true);
 
-  /* ---------- 按鈕文字與新增按鈕 ---------- */
   function relabel() {
     function T(id, txt) { var b = document.getElementById(id); if (b && b.textContent.trim() !== txt) b.textContent = txt; }
     T('btn-print-report', '匯出完整報表 Excel');
@@ -5832,7 +5943,7 @@
     T('btn-export-event-csv', '匯出「此活動」Excel（細項收支）');
     T('btn-print-meetings', '匯出點名清冊 Excel');
     T('btn-annual-receipt', '整年度領據總表 Excel');
-    T('btn-print-churches', '匯出催繳統計 Excel');
+    T('btn-print-churches', '匯出教會對帳 Excel');
     document.querySelectorAll('.btn-export-arch').forEach(function (b) { if (b.textContent.trim() !== '匯出該年度 Excel') b.textContent = '匯出該年度 Excel'; });
     document.querySelectorAll('[data-mtg-receipt]').forEach(function (b) { if (b.textContent.trim() !== '領據 Excel') b.textContent = '領據 Excel'; });
     if (!document.getElementById('btn-export-journal')) {
@@ -5846,11 +5957,13 @@
       }
     }
   }
-  document.addEventListener('DOMContentLoaded', relabel);
-  if (document.readyState !== 'loading') relabel();
-  var obsT;
-  new MutationObserver(function () { clearTimeout(obsT); obsT = setTimeout(relabel, 50); })
-    .observe(document.body, { childList: true, subtree: true });
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', relabel);
+    if (document.readyState !== 'loading') relabel();
+    var obsT;
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(function () { clearTimeout(obsT); obsT = setTimeout(relabel, 50); }).observe(document.body, { childList: true, subtree: true });
+  }
+  window.__sbtExport = { buildMain: buildMain, exportExpDetail: exportExpDetail, exportMeetings: exportMeetings, exportJournal: exportJournal };
 })();
 </script>
 
