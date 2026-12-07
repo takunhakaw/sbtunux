@@ -1148,6 +1148,7 @@
                 新增大分類
               </button>
             </form>
+            <div id="category-list"></div>
           </div>
         </div>
 
@@ -1206,7 +1207,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-base font-bold text-slate-900">會計科目總覽與編輯</h3>
-            <p class="text-xs text-slate-500">可點擊編輯修改既有科目名稱或各年度預決算金額，或刪除未使用的科目。</p>
+            <p class="text-xs text-slate-500">可自由新增、改名、調整預算或刪除科目（已有帳務的科目刪除時，可把帳務轉移到其他科目）；🔒 為系統核心科目，可改名但不可刪除。所有報表、匯出與雲端同步會自動連動。</p>
           </div>
           <select id="acc-list-filter" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white">
             <option value="all">全部科目</option>
@@ -1565,6 +1566,7 @@
         if (Array.isArray(d.transactions)) state.transactions = d.transactions;
         if (Array.isArray(d.meetings)) state.meetings = d.meetings;
         if (Array.isArray(d.archivedYears)) state.archivedYears = d.archivedYears;
+        ensureSysKeys();
         saveState({ skipAutoSync: true });
         populateWalletControls();
         populateAccountDropdown();
@@ -1704,11 +1706,11 @@
       }
 
       function isMultiChurchAccount(acc) {
-        return Boolean(acc && acc.type === 'income' && (acc.name === '年度負擔金' || acc.name === '活動分擔金' || acc.name === '大手牽小手關懷金'));
+        return Boolean(acc && acc.type === 'income' && ['annual', 'share', 'care'].includes(acc.sysKey));
       }
 
       function isChurchExempt(ch, acc) {
-        return Boolean(acc && acc.type === 'income' && acc.name === '大手牽小手關懷金' && (state.settings.exemptChurches || []).includes(ch));
+        return Boolean(acc && acc.type === 'income' && acc.sysKey === 'care' && (state.settings.exemptChurches || []).includes(ch));
       }
 
       function isChurchPaid(ch, acc) {
@@ -1716,7 +1718,7 @@
         const evSel = (document.getElementById('tx-event') || {}).value || '';
         return state.transactions.some(t => t.accountId === acc.id &&
           ((t.party || '').trim() === ch || (t.memo || '').includes(ch)) &&
-          (acc.name !== '活動分擔金' || !evSel || (t.eventName || '') === evSel));
+          (acc.sysKey !== 'share' || !evSel || (t.eventName || '') === evSel));
       }
 
       function syncMultiChurchFields(acc) {
@@ -1899,6 +1901,860 @@
       function fmt(n) {
         const num = Number(n) || 0;
         return num.toLocaleString('zh-TW');
+      }
+
+      /* =====================================================================
+         ★ 新增功能模組：當日日期 / 科目連動 / 大字簡易記帳 / LINE 複製報表
+         ===================================================================== */
+      function todayISO() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      // 系統核心科目（收費自動帶金額、會議費自動入帳會用到）以 sysKey 標記，不再依賴科目名稱，因此科目可自由改名
+      function sysAcc(key) {
+        return state.accounts.find(a => a.sysKey === key);
+      }
+
+      function ensureSysKeys() {
+        const idMap = { 'inc-1': 'annual', 'inc-2': 'share', 'inc-3': 'reg', 'inc-7': 'care' };
+        const nameMap = { annual: '年度負擔金', share: '活動分擔金', reg: '活動報名費', care: '大手牽小手關懷金' };
+        let changed = false;
+        Object.keys(nameMap).forEach(key => {
+          if (state.accounts.some(a => a.sysKey === key)) return;
+          const a = state.accounts.find(x => x.type === 'income' && idMap[x.id] === key) ||
+                    state.accounts.find(x => x.type === 'income' && x.name === nameMap[key]);
+          if (a) { a.sysKey = key; changed = true; }
+        });
+        if (!state.accounts.some(a => a.sysKey === 'meeting')) {
+          const a = state.accounts.find(x => x.type === 'expense' && (x.name || '').includes('會議費'));
+          if (a) { a.sysKey = 'meeting'; changed = true; }
+        }
+        if (changed) saveState({ skipAutoSync: true });
+      }
+
+      const SYS_LABEL = { annual: '年度負擔金', share: '活動分擔金', reg: '報名費', care: '關懷金', meeting: '會議費' };
+
+      /* ---------- 通用彈窗 ---------- */
+      function closeXModal() {
+        const m = document.getElementById('x-modal');
+        if (m) m.remove();
+      }
+      function xModal(title, bodyHtml, buttons) {
+        closeXModal();
+        const wrap = document.createElement('div');
+        wrap.id = 'x-modal';
+        wrap.className = 'fixed inset-0 z-[90] bg-slate-900/60 flex items-end sm:items-center justify-center p-3';
+        wrap.innerHTML = '<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 max-h-[90vh] overflow-y-auto">' +
+          '<h3 class="text-lg font-bold text-slate-900">' + esc(title) + '</h3>' +
+          '<div class="text-sm text-slate-700 space-y-2">' + bodyHtml + '</div>' +
+          '<div class="x-btns flex justify-end gap-2 pt-2"></div></div>';
+        const bt = wrap.querySelector('.x-btns');
+        buttons.forEach(b => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = b.cls || 'px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700';
+          el.textContent = b.label;
+          el.addEventListener('click', () => { if (!b.onClick || b.onClick() !== false) closeXModal(); });
+          bt.appendChild(el);
+        });
+        document.body.appendChild(wrap);
+        return wrap;
+      }
+
+      /* ---------- 科目：刪除已有帳務者 → 轉移到其他科目 ---------- */
+      function openAccMove(acc) {
+        const txs = state.transactions.filter(t => t.accountId === acc.id);
+        const direct = Number(acc.directActual) || 0;
+        const targets = state.accounts.filter(a => a.id !== acc.id && a.type === acc.type);
+        if (!targets.length) { showToast('沒有可轉移的同類型科目'); return; }
+        const opts = targets.map(a => '<option value="' + esc(a.id) + '">' + esc(a.category) + ' / ' + esc(a.name) + '</option>').join('');
+        xModal('刪除科目「' + acc.name + '」',
+          '<p>此科目已有 <b>' + txs.length + '</b> 筆流水帳' + (direct ? '及直接決算金額 $' + fmt(direct) : '') +
+          '。刪除前，請選擇要把這些帳務<b>轉移到哪個科目</b>，所有報表會自動連動：</p>' +
+          '<select id="x-move-target" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">' + opts + '</select>' +
+          '<p class="text-xs text-slate-500">提醒：此科目本身設定的預算金額不會轉移，會隨科目一併移除。</p>',
+          [
+            { label: '取消' },
+            {
+              label: '轉移並刪除', cls: 'px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold',
+              onClick() {
+                const tid = document.getElementById('x-move-target').value;
+                const target = state.accounts.find(a => a.id === tid);
+                if (!target) return false;
+                state.transactions.forEach(t => { if (t.accountId === acc.id) t.accountId = tid; });
+                target.directActual = (Number(target.directActual) || 0) + direct;
+                state.accounts = state.accounts.filter(a => a.id !== acc.id);
+                saveState();
+                populateAccountDropdown();
+                renderAll();
+                showToast('已刪除「' + acc.name + '」，帳務已轉移到「' + target.name + '」');
+              }
+            }
+          ]);
+      }
+
+      /* ---------- 大分類：改名 / 排序 / 刪除 ---------- */
+      function renderCategoryList() {
+        const box = document.getElementById('category-list');
+        if (!box) return;
+        const s = state.settings;
+        const part = (type, label, cats) => {
+          const rows = cats.map((c, i) => {
+            const n = state.accounts.filter(a => a.type === type && a.category === c).length;
+            const bs = 'w-7 h-7 rounded text-xs text-slate-600 hover:bg-slate-200';
+            return '<div class="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-sm">' +
+              '<span class="flex-1 truncate">' + esc(c) + ' <span class="text-[11px] text-slate-400">(' + n + '個科目)</span></span>' +
+              '<button type="button" class="' + bs + '" data-cat-act="up" data-cat-type="' + type + '" data-cat-idx="' + i + '" title="上移">↑</button>' +
+              '<button type="button" class="' + bs + '" data-cat-act="down" data-cat-type="' + type + '" data-cat-idx="' + i + '" title="下移">↓</button>' +
+              '<button type="button" class="px-1.5 h-7 rounded text-xs text-slate-600 hover:bg-slate-200" data-cat-act="rename" data-cat-type="' + type + '" data-cat-idx="' + i + '">改名</button>' +
+              '<button type="button" class="px-1.5 h-7 rounded text-xs text-rose-600 hover:bg-rose-100" data-cat-act="del" data-cat-type="' + type + '" data-cat-idx="' + i + '">刪除</button>' +
+              '</div>';
+          }).join('');
+          return '<div class="mt-3"><div class="text-xs font-semibold text-slate-600 mb-1">' + label + '大分類（順序＝報表顯示順序）</div><div class="space-y-1">' + rows + '</div></div>';
+        };
+        box.innerHTML = part('income', '收入', s.incomeCategories || []) + part('expense', '支出', s.expenseCategories || []);
+      }
+
+      function onCategoryAction(e) {
+        const btn = e.target.closest('button[data-cat-act]');
+        if (!btn) return;
+        const type = btn.dataset.catType;
+        const idx = Number(btn.dataset.catIdx);
+        const arr = type === 'income' ? state.settings.incomeCategories : state.settings.expenseCategories;
+        const act = btn.dataset.catAct;
+        const old = arr[idx];
+        const refresh = () => { saveState(); populateCategoryDropdown(); populateAccountDropdown(); renderAll(); };
+        if (act === 'up' && idx > 0) { [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; refresh(); }
+        else if (act === 'down' && idx < arr.length - 1) { [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]]; refresh(); }
+        else if (act === 'rename') {
+          const nn = (window.prompt('把大分類「' + old + '」改名為：', old) || '').trim();
+          if (!nn || nn === old) return;
+          if (arr.includes(nn)) { showToast('已有同名大分類'); return; }
+          arr[idx] = nn;
+          state.accounts.forEach(a => { if (a.type === type && a.category === old) a.category = nn; });
+          refresh();
+          showToast('已改名，底下科目與所有報表已同步更新');
+        } else if (act === 'del') {
+          const n = state.accounts.filter(a => a.type === type && a.category === old).length;
+          if (n > 0) { showToast('「' + old + '」底下還有 ' + n + ' 個科目，請先把科目改放到其他大分類'); return; }
+          if (arr.length <= 1) { showToast('至少要保留一個大分類'); return; }
+          openConfirm('刪除大分類', '確定刪除大分類「' + old + '」嗎？', () => { arr.splice(idx, 1); refresh(); showToast('已刪除大分類'); });
+        }
+      }
+
+      /* =====================================================================
+         ★ 大字簡易記帳（手機／長輩友善）
+         ===================================================================== */
+      let E = null;
+      const FEE_KEYS = ['annual', 'share', 'care', 'reg'];
+
+      function ezCss() {
+        if (document.getElementById('ez-style')) return;
+        const st = document.createElement('style');
+        st.id = 'ez-style';
+        st.textContent =
+          '#easy-overlay{position:fixed;inset:0;z-index:80;background:#f1f5f9;display:flex;flex-direction:column;font-size:20px;color:#0f172a;-webkit-tap-highlight-color:transparent}' +
+          '#easy-overlay.hidden{display:none}' +
+          '.ez-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#0f172a;color:#fff;padding-top:max(10px,env(safe-area-inset-top))}' +
+          '.ez-top button{min-height:52px;min-width:64px;padding:0 14px;border-radius:14px;font-size:20px;font-weight:700;background:#334155;color:#fff}' +
+          '.ez-top .ez-title{flex:1;text-align:center;font-size:22px;font-weight:800}' +
+          '.ez-body{flex:1;overflow-y:auto;padding:16px 16px 48px}' +
+          '.ez-big{display:flex;width:100%;align-items:center;justify-content:center;gap:12px;min-height:110px;border-radius:22px;font-size:30px;font-weight:800;margin-bottom:18px;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}' +
+          '.ez-big:active,.ez-opt:active,.ez-key:active,.ez-pill:active{transform:scale(.97)}' +
+          '.ez-q{font-size:24px;font-weight:800;margin:4px 2px 14px}' +
+          '.ez-grp{font-size:18px;font-weight:700;color:#64748b;margin:18px 2px 8px}' +
+          '.ez-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:68px;border-radius:16px;border:2px solid #cbd5e1;background:#fff;font-size:22px;font-weight:700;text-align:left;padding:10px 18px;margin-bottom:10px}' +
+          '.ez-opt small{font-size:16px;font-weight:600;color:#059669}' +
+          '.ez-opt[disabled]{opacity:.45}' +
+          '.ez-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}' +
+          '.ez-grid2 .ez-opt{margin-bottom:0;justify-content:center;text-align:center;flex-direction:column;gap:2px}' +
+          '.ez-amt{background:#fff;border-radius:20px;border:3px solid #0f172a;padding:14px 18px;text-align:right;font-size:46px;font-weight:900;font-variant-numeric:tabular-nums;margin-bottom:14px;min-height:84px}' +
+          '.ez-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}' +
+          '.ez-key{min-height:76px;border-radius:18px;background:#fff;border:2px solid #cbd5e1;font-size:34px;font-weight:800}' +
+          '.ez-key.fn{background:#e2e8f0;font-size:24px}' +
+          '.ez-next{position:sticky;bottom:8px;z-index:2;box-shadow:0 6px 16px rgba(0,0,0,.25);display:flex;width:100%;align-items:center;justify-content:center;min-height:78px;border-radius:20px;font-size:28px;font-weight:800;color:#fff;margin-top:16px}' +
+          '.ez-card{background:#fff;border-radius:20px;border:2px solid #cbd5e1;padding:14px 16px;margin-bottom:14px}' +
+          '.ez-lab{font-size:17px;font-weight:700;color:#64748b;margin-bottom:6px}' +
+          '.ez-val{font-size:24px;font-weight:800}' +
+          '.ez-pill{min-height:56px;padding:0 20px;border-radius:14px;border:2px solid #cbd5e1;background:#fff;font-size:20px;font-weight:700;margin:0 8px 8px 0}' +
+          '.ez-pill.on{background:#0f172a;border-color:#0f172a;color:#fff}' +
+          '.ez-in{box-sizing:border-box;max-width:100%;min-width:0;-webkit-appearance:none;appearance:none;display:block;width:100%;min-height:58px;border-radius:14px;border:2px solid #cbd5e1;padding:8px 14px;font-size:22px;background:#fff}' +
+          '.ez-link{display:block;text-align:center;margin-top:22px;font-size:18px;color:#475569;text-decoration:underline;padding:12px}' +
+          '.ez-step{font-size:15px;font-weight:600;color:#cbd5e1;text-align:center}';
+        document.head.appendChild(st);
+      }
+
+      function ezEnsure() {
+        ezCss();
+        let ov = document.getElementById('easy-overlay');
+        if (ov) return ov;
+        ov = document.createElement('div');
+        ov.id = 'easy-overlay';
+        ov.className = 'hidden';
+        ov.innerHTML = '<div class="ez-top"><button type="button" data-ez="back" id="ez-back">← 上一步</button><div class="ez-title" id="ez-title">記一筆帳</div><button type="button" data-ez="close">✕ 關閉</button></div><div class="ez-body" id="ez-body"></div>';
+        document.body.appendChild(ov);
+        ov.addEventListener('click', ezClick);
+        ov.addEventListener('input', ezInput);
+        ov.addEventListener('change', ezInput);
+        return ov;
+      }
+
+      function ezOpen() {
+        const ov = ezEnsure();
+        E = {
+          step: 'type', hist: [], type: '', accId: '', church: '', headcount: 1, amount: '',
+          event: '', wallet: (state.settings.wallets || [])[0] || '現金', date: todayISO(), memo: '', saved: null
+        };
+        ov.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        ezRender();
+      }
+      function ezClose() {
+        const ov = document.getElementById('easy-overlay');
+        if (ov) ov.classList.add('hidden');
+        document.body.style.overflow = '';
+        E = null;
+      }
+      function ezGo(step) {
+        E.hist.push(E.step);
+        E.step = step;
+        ezRender();
+      }
+
+      function ezWeekday(iso) {
+        const d = new Date(iso + 'T00:00:00');
+        if (isNaN(d)) return iso;
+        return (d.getMonth() + 1) + '月' + d.getDate() + '日（週' + '日一二三四五六'[d.getDay()] + '）';
+      }
+      function ezAcc() { return state.accounts.find(a => a.id === E.accId); }
+      function ezPaid(ch, acc, ev) {
+        return state.transactions.some(t => t.accountId === acc.id &&
+          ((t.party || '').trim() === ch || (t.memo || '').includes(ch)) &&
+          (acc.sysKey !== 'share' || (t.eventName || '') === (ev || '')));
+      }
+      function ezColor() { return E.type === 'income' ? '#059669' : '#e11d48'; }
+
+      function ezRender() {
+        const bodyEl = document.getElementById('ez-body');
+        const titles = { type: '記一筆帳', acc: '選科目', event: '哪一場活動', church: '哪間教會', amount: '輸入金額', confirm: '確認內容', done: '完成' };
+        document.getElementById('ez-title').innerHTML = esc(titles[E.step] || '記帳');
+        document.getElementById('ez-back').style.visibility = (E.step === 'type' || E.step === 'done') ? 'hidden' : 'visible';
+        let h = '';
+        const acc = E.accId ? ezAcc() : null;
+
+        if (E.step === 'type') {
+          h += '<div class="ez-q">今天（' + esc(ezWeekday(todayISO())) + '）要記什麼？</div>' +
+            '<button type="button" class="ez-big" style="background:#059669" data-ez="type" data-v="income">💰 收到錢<br>（收入）</button>' +
+            '<button type="button" class="ez-big" style="background:#e11d48" data-ez="type" data-v="expense">🧾 花出去<br>（支出）</button>' +
+            '<a class="ez-link" href="#" data-ez="adv">需要完整表單？按這裡進階記帳</a>';
+        } else if (E.step === 'acc') {
+          const accs = state.accounts.filter(a => a.type === E.type);
+          const cnt = {};
+          state.transactions.slice(-80).forEach(t => { if (t.type === E.type) cnt[t.accountId] = (cnt[t.accountId] || 0) + 1; });
+          const top = Object.keys(cnt).filter(id => accs.some(a => a.id === id)).sort((a, b) => cnt[b] - cnt[a]).slice(0, 4);
+          const btn = a => '<button type="button" class="ez-opt" data-ez="acc" data-v="' + esc(a.id) + '"><span>' + esc(a.name) + '</span></button>';
+          h += '<div class="ez-q">' + (E.type === 'income' ? '這筆錢是什麼收入？' : '這筆錢花在哪裡？') + '</div>';
+          if (top.length) {
+            h += '<div class="ez-grp">⭐ 最近常用</div>' + top.map(id => btn(accs.find(a => a.id === id))).join('');
+          }
+          const cats = (E.type === 'income' ? state.settings.incomeCategories : state.settings.expenseCategories) || [];
+          const seen = new Set();
+          cats.concat(accs.map(a => a.category)).forEach(c => {
+            if (seen.has(c)) return;
+            seen.add(c);
+            const list = accs.filter(a => a.category === c);
+            if (!list.length) return;
+            h += '<div class="ez-grp">' + esc(c) + '</div>' + list.map(btn).join('');
+          });
+        } else if (E.step === 'event') {
+          h += '<div class="ez-q">「' + esc(acc.name) + '」是哪一場活動的？</div>';
+          (state.settings.events || []).forEach((ev, i) => {
+            h += '<button type="button" class="ez-opt" data-ez="event" data-v="' + i + '"><span>' + esc(ev) + '</span></button>';
+          });
+          h += '<button type="button" class="ez-opt" data-ez="event" data-v="-1"><span>不屬於特定活動</span></button>';
+        } else if (E.step === 'church') {
+          h += '<div class="ez-q">哪一間教會繳「' + esc(acc.name) + '」？' + (E.event ? '<br><span style="font-size:18px;color:#64748b">活動：' + esc(E.event) + '</span>' : '') + '</div><div class="ez-grid2">';
+          (state.settings.churches || []).forEach((ch, i) => {
+            const ex = isChurchExempt(ch, acc);
+            const paid = !ex && ezPaid(ch, acc, E.event);
+            h += '<button type="button" class="ez-opt" data-ez="church" data-v="' + i + '"' + (ex ? ' disabled' : '') + '><span>' + esc(ch) + '</span>' +
+              (ex ? '<small style="color:#64748b">免繳</small>' : paid ? '<small>✓ 已繳過</small>' : '') + '</button>';
+          });
+          h += '</div>';
+        } else if (E.step === 'amount') {
+          const rate = getCurrentRateForAccount(acc);
+          h += '<div class="ez-q">' + esc(acc.name) + (E.church ? '　' + esc(E.church) : '') + '</div>';
+          if (acc.sysKey === 'reg') {
+            h += '<div class="ez-card" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="ez-val">報名人數</span>' +
+              '<span style="display:flex;align-items:center;gap:10px"><button type="button" class="ez-pill" style="margin:0;min-width:64px" data-ez="hc" data-v="-1">－</button>' +
+              '<b style="font-size:30px;min-width:44px;text-align:center">' + E.headcount + '</b>' +
+              '<button type="button" class="ez-pill" style="margin:0;min-width:64px" data-ez="hc" data-v="1">＋</button></span></div>';
+          }
+          h += '<div class="ez-lab">金額（元）</div><div class="ez-amt" id="ez-amt">' + (E.amount ? '$' + fmt(E.amount) : '<span style="color:#94a3b8">$0</span>') + '</div>';
+          if (rate > 0 && acc.sysKey !== 'reg') {
+            h += '<button type="button" class="ez-pill" style="margin:0 0 12px" data-ez="rate">使用標準金額 $' + fmt(rate) + '</button>';
+          }
+          h += '<div class="ez-keys">' +
+            ['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(k => '<button type="button" class="ez-key" data-ez="key" data-v="' + k + '">' + k + '</button>').join('') +
+            '<button type="button" class="ez-key fn" data-ez="key" data-v="C">清除</button>' +
+            '<button type="button" class="ez-key" data-ez="key" data-v="0">0</button>' +
+            '<button type="button" class="ez-key fn" data-ez="key" data-v="B">⌫</button></div>';
+          h += '<button type="button" class="ez-next" style="background:' + ezColor() + '" data-ez="amtnext">下一步 →</button>';
+        } else if (E.step === 'confirm') {
+          const wallets = state.settings.wallets || [];
+          const yest = new Date(); yest.setDate(yest.getDate() - 1);
+          const yISO = yest.getFullYear() + '-' + String(yest.getMonth() + 1).padStart(2, '0') + '-' + String(yest.getDate()).padStart(2, '0');
+          h += '<div class="ez-card" style="border-color:' + ezColor() + '"><div class="ez-lab">' + (E.type === 'income' ? '收入' : '支出') + '</div>' +
+            '<div style="font-size:44px;font-weight:900;color:' + ezColor() + '">$' + fmt(E.amount) + '</div>' +
+            '<div class="ez-val" style="margin-top:4px">' + esc(acc.name) + (E.church ? '　' + esc(E.church) : '') + '</div></div>';
+          h += '<div class="ez-card"><div class="ez-lab">日期（' + esc(ezWeekday(E.date)) + '）</div>' +
+            '<button type="button" class="ez-pill' + (E.date === todayISO() ? ' on' : '') + '" data-ez="date" data-v="' + todayISO() + '">今天</button>' +
+            '<button type="button" class="ez-pill' + (E.date === yISO ? ' on' : '') + '" data-ez="date" data-v="' + yISO + '">昨天</button>' +
+            '<input type="date" class="ez-in" data-ezf="date" value="' + esc(E.date) + '"></div>';
+          h += '<div class="ez-card"><div class="ez-lab">錢放在哪裡</div>' +
+            wallets.map((w, i) => '<button type="button" class="ez-pill' + (E.wallet === w ? ' on' : '') + '" data-ez="wallet" data-v="' + i + '">' + esc(w) + '</button>').join('') + '</div>';
+          if ((state.settings.events || []).length) {
+            h += '<div class="ez-card"><div class="ez-lab">屬於哪一場活動（沒有就選「無」）</div><select class="ez-in" data-ezf="event"><option value="">無（一般會務）</option>' +
+              state.settings.events.map(ev => '<option value="' + esc(ev) + '"' + (E.event === ev ? ' selected' : '') + '>' + esc(ev) + '</option>').join('') + '</select></div>';
+          }
+          h += '<div class="ez-card"><div class="ez-lab">備註（可不填）</div><input type="text" class="ez-in" data-ezf="memo" placeholder="例如：買便當" value="' + esc(E.memo) + '"></div>';
+          h += '<button type="button" class="ez-next" style="background:' + ezColor() + '" data-ez="save">✔ 確認記帳</button>';
+        } else if (E.step === 'done') {
+          const s = E.saved || {};
+          h += '<div style="text-align:center;padding:30px 0 10px"><div style="font-size:84px">✅</div><div style="font-size:34px;font-weight:900;margin:8px 0">已經記好了！</div>' +
+            '<div class="ez-card" style="text-align:left"><div class="ez-val">' + esc(s.line || '') + '</div><div class="ez-lab" style="margin-top:6px">傳票號碼 ' + esc(s.voucher || '') + '</div></div></div>' +
+            '<button type="button" class="ez-next" style="background:#059669" data-ez="again">＋ 再記一筆</button>' +
+            '<button type="button" class="ez-next" style="background:#475569;margin-top:12px" data-ez="close">完成，回到系統</button>';
+        }
+        bodyEl.innerHTML = h;
+        bodyEl.scrollTop = 0;
+      }
+
+      function ezAmtRefresh() {
+        const el = document.getElementById('ez-amt');
+        if (el) el.innerHTML = E.amount ? '$' + fmt(E.amount) : '<span style="color:#94a3b8">$0</span>';
+      }
+
+      function ezInput(e) {
+        const f = e.target.dataset && e.target.dataset.ezf;
+        if (!f || !E) return;
+        if (f === 'date') { if (e.target.value) E.date = e.target.value; if (e.type === 'change') ezRender(); }
+        else if (f === 'event') E.event = e.target.value;
+        else if (f === 'memo') E.memo = e.target.value;
+      }
+
+      function ezClick(e) {
+        const b = e.target.closest('[data-ez]');
+        if (!b || !E) return;
+        e.preventDefault();
+        const act = b.dataset.ez, v = b.dataset.v;
+        if (act === 'close') { ezClose(); }
+        else if (act === 'back') { if (E.hist.length) { E.step = E.hist.pop(); ezRender(); } }
+        else if (act === 'adv') {
+          ezClose();
+          switchTab('journal');
+          if (window.__openTxSheet) window.__openTxSheet();
+        }
+        else if (act === 'type') { E.type = v; E.accId = ''; ezGo('acc'); }
+        else if (act === 'acc') {
+          E.accId = v; E.church = ''; E.amount = ''; E.headcount = 1;
+          const a = ezAcc();
+          if (a.sysKey && FEE_KEYS.includes(a.sysKey)) {
+            if ((a.sysKey === 'share' || a.sysKey === 'reg') && (state.settings.events || []).length) ezGo('event');
+            else ezGo('church');
+          } else ezGo('amount');
+        }
+        else if (act === 'event') { E.event = v === '-1' ? '' : state.settings.events[Number(v)]; ezGo('church'); }
+        else if (act === 'church') {
+          const a = ezAcc();
+          const ch = state.settings.churches[Number(v)];
+          if (ezPaid(ch, a, E.event) && a.sysKey !== 'reg' && !window.confirm(ch + ' 已經有繳過「' + a.name + '」的紀錄了，確定還要再記一筆嗎？')) return;
+          E.church = ch;
+          const rate = getCurrentRateForAccount(a);
+          E.amount = rate > 0 ? String(rate * (a.sysKey === 'reg' ? E.headcount : 1)) : '';
+          ezGo('amount');
+        }
+        else if (act === 'hc') {
+          const a = ezAcc();
+          E.headcount = Math.max(1, E.headcount + Number(v));
+          const rate = getCurrentRateForAccount(a);
+          if (rate > 0) E.amount = String(rate * E.headcount);
+          ezRender();
+        }
+        else if (act === 'key') {
+          if (v === 'C') E.amount = '';
+          else if (v === 'B') E.amount = E.amount.slice(0, -1);
+          else if (E.amount.length < 9) E.amount = (E.amount === '0' ? '' : E.amount) + v;
+          ezAmtRefresh();
+        }
+        else if (act === 'rate') { E.amount = String(getCurrentRateForAccount(ezAcc())); ezAmtRefresh(); }
+        else if (act === 'amtnext') {
+          if (!(Number(E.amount) > 0)) { showToast('請先輸入金額'); return; }
+          ezGo('confirm');
+        }
+        else if (act === 'date') { E.date = v; ezRender(); }
+        else if (act === 'wallet') { E.wallet = state.settings.wallets[Number(v)]; ezRender(); }
+        else if (act === 'save') { ezSave(); }
+        else if (act === 'again') {
+          E.step = 'type'; E.hist = []; E.type = ''; E.accId = ''; E.church = ''; E.amount = ''; E.headcount = 1;
+          E.event = ''; E.memo = ''; E.date = todayISO(); E.saved = null;
+          ezRender();
+        }
+      }
+
+      function ezSave() {
+        const acc = ezAcc();
+        const amount = Number(E.amount) || 0;
+        if (!acc || amount <= 0) { showToast('資料不完整，請檢查金額'); return; }
+        if (!E.date) { showToast('請選擇日期'); return; }
+        const voucher = suggestNextVoucher();
+        const ch = E.church;
+        const memoUser = (E.memo || '').trim();
+        let memo;
+        if (ch) memo = (E.event && acc.sysKey === 'share') ? (E.event + ' - ' + ch + ' ' + acc.name) : (ch + ' - ' + acc.name);
+        else memo = memoUser || acc.name;
+        state.transactions.push({
+          id: 'tx-' + Date.now(),
+          date: E.date,
+          voucher,
+          type: E.type,
+          wallet: E.wallet,
+          accountId: acc.id,
+          eventName: E.event || '',
+          amount,
+          party: ch || '',
+          memo,
+          note: ch ? memoUser : ''
+        });
+        saveState();
+        renderAll();
+        E.saved = { voucher, line: (E.type === 'income' ? '收入 ' : '支出 ') + '$' + fmt(amount) + '　' + acc.name + (ch ? '　' + ch : '') };
+        E.step = 'done';
+        E.hist = [];
+        ezRender();
+      }
+
+      /* =====================================================================
+         ★ LINE 快速複製報表
+         ===================================================================== */
+      let LN = { kind: 'overview', opts: [], optIdx: 0, period: 'all', detail: true, budget: false };
+      const LN_KINDS = [
+        ['overview', '📊 年度收支總覽'],
+        ['event', '🎉 單次活動收支'],
+        ['ledger', '📒 分類帳（科目／大分類）'],
+        ['church', '⛪ 教會繳費狀況'],
+        ['budget', '📐 預算執行表'],
+        ['journal', '🧾 流水帳（依期間）'],
+        ['meeting', '👥 會議紀錄與會議費']
+      ];
+
+      function lnMoney(n) { return (Number(n) < 0 ? '-$' : '$') + fmt(Math.abs(Number(n) || 0)); }
+      function lnMD(d) { const s = String(d || ''); return s.length >= 10 ? s.slice(5, 7) + '/' + s.slice(8, 10) : s; }
+      function lnPad(n) { return String(n).padStart(2, '0'); }
+      function lnInPeriod(date, p) {
+        if (p === 'all') return true;
+        const d = String(date || ''), t = todayISO();
+        if (p === 'thisMonth') return d.slice(0, 7) === t.slice(0, 7);
+        if (p === 'last7' || p === 'last30') {
+          const f = new Date(); f.setDate(f.getDate() - (p === 'last7' ? 6 : 29));
+          return d >= (f.getFullYear() + '-' + lnPad(f.getMonth() + 1) + '-' + lnPad(f.getDate())) && d <= t;
+        }
+        if (/^m\d\d$/.test(p)) return d.slice(5, 7) === p.slice(1);
+        return true;
+      }
+      function lnPeriodLabel(p) {
+        if (p === 'all') return '全年度';
+        if (p === 'thisMonth') return '本月';
+        if (p === 'last7') return '近 7 天';
+        if (p === 'last30') return '近 30 天';
+        if (/^m\d\d$/.test(p)) return Number(p.slice(1)) + ' 月';
+        return '';
+      }
+      function lnHead(title) {
+        const s = state.settings;
+        return ['【' + (s.orgName || '') + '】', '📌 ' + title, '🗓 製表日期：' + todayISO().replace(/-/g, '/'), '━━━━━━━━━━'];
+      }
+      function lnTxOf(accId) { return state.transactions.filter(t => t.accountId === accId); }
+      function lnAccName(id) { const a = state.accounts.find(x => x.id === id); return a ? a.name : '未分類'; }
+
+      function lnOptions(kind, preset) {
+        const s = state.settings;
+        let opts = [];
+        if (kind === 'event') {
+          opts.push({ label: '全部活動一覽', t: 'all' });
+          (s.events || []).forEach(ev => opts.push({ label: ev, t: 'ev', ev }));
+          opts.push({ label: '一般會務（未歸入活動）', t: 'ev', ev: '' });
+        } else if (kind === 'ledger') {
+          state.accounts.forEach(a => opts.push({ label: (a.type === 'income' ? '收入｜' : '支出｜') + a.name, t: 'acc', id: a.id, grp: '單一科目' }));
+          (s.incomeCategories || []).forEach(c => opts.unshift({ label: '收入｜' + c + '（整個大分類）', t: 'cat', type: 'income', cat: c, grp: '整個大分類' }));
+          (s.expenseCategories || []).forEach(c => opts.unshift({ label: '支出｜' + c + '（整個大分類）', t: 'cat', type: 'expense', cat: c, grp: '整個大分類' }));
+          opts.unshift({ label: '全部支出科目（依分類）', t: 'allexp', grp: '整個大分類' }, { label: '全部收入科目（依分類）', t: 'allinc', grp: '整個大分類' });
+        } else if (kind === 'church') {
+          [['annual', '年度負擔金'], ['care', '關懷金']].forEach(([k, lab]) => { const a = sysAcc(k); if (a) opts.push({ label: a.name, t: 'church', key: k }); });
+          const sh = sysAcc('share');
+          if (sh) {
+            (s.events || []).forEach(ev => opts.push({ label: sh.name + '｜' + ev, t: 'church', key: 'share', ev }));
+            opts.push({ label: sh.name + '｜（未歸入活動）', t: 'church', key: 'share', ev: '' });
+          }
+          const rg = sysAcc('reg');
+          if (rg) (s.events || []).forEach(ev => opts.push({ label: rg.name + '｜' + ev, t: 'church', key: 'reg', ev }));
+        }
+        let idx = 0;
+        if (preset != null) { const i = opts.findIndex(o => o.ev === preset && (o.t === 'ev' || o.t === 'church')); if (i > -1) idx = i; }
+        return { opts, idx };
+      }
+
+      function lnBuild() {
+        const k = LN.kind, o = LN.opts[LN.optIdx] || {};
+        if (k === 'overview') return lnOverview();
+        if (k === 'event') return lnEvent(o);
+        if (k === 'ledger') return lnLedger(o);
+        if (k === 'church') return lnChurch(o);
+        if (k === 'budget') return lnBudget();
+        if (k === 'journal') return lnJournal();
+        if (k === 'meeting') return lnMeeting();
+        return '';
+      }
+
+      function lnOverview() {
+        const s = state.settings, t = computeTotals();
+        const L = lnHead(s.currentYear + ' 年度收支總覽');
+        L.push('💼 期初結存：' + lnMoney(t.carry2026));
+        L.push('🟢 本年收入：' + lnMoney(t.inc2026Actual) + (LN.budget ? '（預算 ' + lnMoney(t.inc2026Budget) + '）' : ''));
+        L.push('🔴 本年支出：' + lnMoney(t.exp2026Actual) + (LN.budget ? '（預算 ' + lnMoney(t.exp2026Budget) + '）' : ''));
+        L.push('💰 目前結餘：' + lnMoney(t.balanceNow2026));
+        const w = (s.wallets || []).map(x => x + ' ' + lnMoney(t.walletTotals[x] || 0)).join('　');
+        if (w) L.push('🏦 各帳戶本年淨額：' + w);
+        const sect = (type, title, cats) => {
+          L.push('━━━━━━━━━━', title);
+          cats.forEach(c => {
+            const accs = state.accounts.filter(a => a.type === type && a.category === c);
+            const rows = accs.map(a => ({ a, act: getActual2026ByAccountId(a.id) })).filter(r => r.act !== 0 || (LN.budget && Number(r.a.b2026) > 0));
+            if (!rows.length) return;
+            const sum = rows.reduce((x, r) => x + r.act, 0);
+            L.push('', '【' + c + '】小計 ' + lnMoney(sum));
+            if (LN.detail) rows.forEach(r => L.push('・' + r.a.name + '：' + lnMoney(r.act) + (LN.budget ? '／預算 ' + lnMoney(r.a.b2026) : '')));
+          });
+        };
+        sect('income', '🟢 收入', s.incomeCategories || []);
+        sect('expense', '🔴 支出', s.expenseCategories || []);
+        return L.join('\n');
+      }
+
+      function lnGroupSum(txs) {
+        const m = {};
+        txs.forEach(t => {
+          const g = m[t.accountId] || (m[t.accountId] = { sum: 0, n: 0, parties: new Set() });
+          g.sum += Number(t.amount) || 0; g.n++;
+          if (t.party) g.parties.add(t.party);
+        });
+        return m;
+      }
+
+      function lnEvent(o) {
+        const s = state.settings;
+        if (o.t === 'all') {
+          const L = lnHead('各活動收支一覽');
+          let I = 0, X = 0;
+          const evs = (s.events || []).concat(['']);
+          evs.forEach(ev => {
+            const tx = state.transactions.filter(t => (t.eventName || '') === ev);
+            if (!tx.length) return;
+            const inc = tx.filter(t => t.type === 'income').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+            const exp = tx.filter(t => t.type === 'expense').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+            I += inc; X += exp;
+            L.push('', '🎉 ' + (ev || '一般會務'), '　收入 ' + lnMoney(inc) + '　支出 ' + lnMoney(exp), '　結餘 ' + lnMoney(inc - exp));
+          });
+          L.push('━━━━━━━━━━', '合計：收入 ' + lnMoney(I) + '　支出 ' + lnMoney(X) + '　結餘 ' + lnMoney(I - X));
+          return L.join('\n');
+        }
+        const ev = o.ev || '';
+        const L = lnHead((ev || '一般會務') + ' 收支報告');
+        const info = ev ? eventInfoText(ev) : '';
+        if (info) L.push(info);
+        const tx = state.transactions.filter(t => (t.eventName || '') === ev);
+        const part = (type, title) => {
+          const list = tx.filter(t => t.type === type);
+          const g = lnGroupSum(list);
+          const total = list.reduce((a, t) => a + (Number(t.amount) || 0), 0);
+          L.push('', title + '　合計 ' + lnMoney(total));
+          Object.keys(g).forEach(id => {
+            const a = state.accounts.find(x => x.id === id) || {};
+            const cnt = (a.sysKey === 'share' || a.sysKey === 'annual' || a.sysKey === 'care') && g[id].parties.size ? '（' + g[id].parties.size + ' 間教會）' : (a.sysKey === 'reg' ? '（' + g[id].n + ' 筆）' : '');
+            L.push('・' + lnAccName(id) + cnt + '：' + lnMoney(g[id].sum));
+            if (LN.detail) {
+              list.filter(t => t.accountId === id).sort((p, q) => (p.date || '').localeCompare(q.date || '')).forEach(t => {
+                L.push('　' + lnMD(t.date) + ' ' + (t.memo || '') + ' ' + lnMoney(t.amount));
+              });
+            }
+          });
+          return total;
+        };
+        const inc = part('income', '🟢 收入');
+        const exp = part('expense', '🔴 支出');
+        L.push('━━━━━━━━━━', '💰 本活動結餘：' + lnMoney(inc - exp));
+        if (!tx.length) L.push('（目前沒有這個活動的收支紀錄）');
+        return L.join('\n');
+      }
+
+      function lnLedger(o) {
+        const L = lnHead('分類帳｜' + lnPeriodLabel(LN.period));
+        let accs = [];
+        if (o.t === 'acc') accs = state.accounts.filter(a => a.id === o.id);
+        else if (o.t === 'cat') accs = state.accounts.filter(a => a.type === o.type && a.category === o.cat);
+        else if (o.t === 'allexp') accs = state.accounts.filter(a => a.type === 'expense');
+        else if (o.t === 'allinc') accs = state.accounts.filter(a => a.type === 'income');
+        let grand = 0;
+        accs.forEach(a => {
+          const tx = lnTxOf(a.id).filter(t => lnInPeriod(t.date, LN.period)).sort((p, q) => (p.date || '').localeCompare(q.date || ''));
+          const direct = (LN.period === 'all') ? (Number(a.directActual) || 0) : 0;
+          if (!tx.length && !direct) return;
+          const sum = tx.reduce((x, t) => x + (Number(t.amount) || 0), 0) + direct;
+          grand += sum;
+          L.push('', '【' + (a.type === 'income' ? '收入' : '支出') + '｜' + a.category + '／' + a.name + '】');
+          if (direct) L.push('　（年度結轉／直接決算）' + lnMoney(direct));
+          if (LN.detail) tx.forEach(t => L.push(lnMD(t.date) + ' ' + (t.memo || a.name) + (t.party && !(t.memo || '').includes(t.party) ? '（' + t.party + '）' : '') + ' ' + lnMoney(t.amount)));
+          L.push('小計：' + lnMoney(sum) + '（' + tx.length + ' 筆）');
+        });
+        L.push('━━━━━━━━━━', '合計：' + lnMoney(grand));
+        if (accs.length && grand === 0) L.push('（此期間沒有紀錄）');
+        return L.join('\n');
+      }
+
+      function lnChurch(o) {
+        const s = state.settings;
+        const acc = sysAcc(o.key);
+        if (!acc) return '找不到對應的收費科目，請到「系統設定」確認科目。';
+        const L = lnHead(acc.name + (o.key === 'share' || o.key === 'reg' ? '｜' + (o.ev || '未歸入活動') : '') + ' 繳費狀況');
+        const paid = [], unpaid = [], exempt = [];
+        (s.churches || []).forEach(ch => {
+          if (isChurchExempt(ch, acc)) { exempt.push(ch); return; }
+          const tx = state.transactions.filter(t => t.accountId === acc.id &&
+            ((t.party || '').trim() === ch || (t.memo || '').includes(ch)) &&
+            ((o.key !== 'share' && o.key !== 'reg') || (t.eventName || '') === (o.ev || '')));
+          if (tx.length) paid.push({ ch, sum: tx.reduce((a, t) => a + (Number(t.amount) || 0), 0), date: tx.map(t => t.date).sort().slice(-1)[0] });
+          else unpaid.push(ch);
+        });
+        const total = paid.reduce((a, p) => a + p.sum, 0);
+        L.push('✅ 已繳（' + paid.length + ' 間）');
+        paid.forEach(p => L.push('・' + p.ch + '　' + lnMoney(p.sum) + (LN.detail ? '　' + lnMD(p.date) : '')));
+        L.push('', '⬜ 尚未繳（' + unpaid.length + ' 間）');
+        L.push(unpaid.length ? unpaid.join('、') : '（全數繳清 🎉）');
+        if (exempt.length) L.push('', '🔸 免繳：' + exempt.join('、'));
+        L.push('━━━━━━━━━━', '💰 已收合計：' + lnMoney(total));
+        const rate = getCurrentRateForAccount(acc);
+        if (rate > 0 && o.key !== 'reg') L.push('📎 標準金額：' + lnMoney(rate) + '／間');
+        return L.join('\n');
+      }
+
+      function lnBudget() {
+        const s = state.settings;
+        const L = lnHead(s.currentYear + ' 預算執行表');
+        const sect = (type, title, cats) => {
+          L.push('', title);
+          cats.forEach(c => {
+            const rows = state.accounts.filter(a => a.type === type && a.category === c)
+              .map(a => ({ a, act: getActual2026ByAccountId(a.id), b: Number(a.b2026) || 0 })).filter(r => r.act !== 0 || r.b > 0);
+            if (!rows.length) return;
+            L.push('【' + c + '】');
+            rows.forEach(r => L.push('・' + r.a.name + '：' + lnMoney(r.act) + ' ／ 預算 ' + lnMoney(r.b) + (r.b > 0 ? '（' + Math.round(r.act / r.b * 100) + '%）' : '')));
+          });
+        };
+        sect('income', '🟢 收入（實際／預算）', s.incomeCategories || []);
+        sect('expense', '🔴 支出（實際／預算）', s.expenseCategories || []);
+        const t = computeTotals();
+        L.push('━━━━━━━━━━', '收入：' + lnMoney(t.inc2026Actual) + ' ／ ' + lnMoney(t.inc2026Budget), '支出：' + lnMoney(t.exp2026Actual) + ' ／ ' + lnMoney(t.exp2026Budget));
+        return L.join('\n');
+      }
+
+      function lnJournal() {
+        const L = lnHead('流水帳｜' + lnPeriodLabel(LN.period));
+        const tx = state.transactions.filter(t => lnInPeriod(t.date, LN.period)).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.voucher || '').localeCompare(b.voucher || ''));
+        let I = 0, X = 0;
+        tx.forEach(t => {
+          const amt = Number(t.amount) || 0;
+          if (t.type === 'income') I += amt; else X += amt;
+          if (LN.detail) L.push(lnMD(t.date) + (t.type === 'income' ? ' 🟢' : ' 🔴') + ' ' + lnAccName(t.accountId) + '｜' + (t.memo || '') + ' ' + lnMoney(amt) + (t.eventName ? ' 〔' + t.eventName + '〕' : ''));
+        });
+        if (!tx.length) L.push('（此期間沒有紀錄）');
+        L.push('━━━━━━━━━━', '🟢 收入合計：' + lnMoney(I) + '（' + tx.filter(t => t.type === 'income').length + ' 筆）', '🔴 支出合計：' + lnMoney(X) + '（' + tx.filter(t => t.type === 'expense').length + ' 筆）', '💰 淨額：' + lnMoney(I - X));
+        return L.join('\n');
+      }
+
+      function lnMeeting() {
+        const L = lnHead('會議紀錄與會議費');
+        const list = (state.meetings || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        let total = 0;
+        list.forEach(m => {
+          const n = (m.attendees || []).length, fee = Number(m.totalFee) || 0;
+          total += fee;
+          L.push('', '📅 ' + (m.date || '') + '　' + (m.title || '會議'), '　出席 ' + n + ' 人' + (Number(m.feePerPerson) ? '　每人 ' + lnMoney(m.feePerPerson) : '') + '　合計 ' + lnMoney(fee));
+          if (LN.detail) L.push('　' + (m.attendees || []).map(a => a.name ? a.role + '(' + a.name + ')' : a.role).join('、'));
+        });
+        if (!list.length) L.push('（尚無會議紀錄）');
+        L.push('━━━━━━━━━━', '會議費合計：' + lnMoney(total));
+        return L.join('\n');
+      }
+
+      function lnEnsureModal() {
+        let m = document.getElementById('line-modal');
+        if (m) return m;
+        m = document.createElement('div');
+        m.id = 'line-modal';
+        m.className = 'hidden fixed inset-0 z-[85] bg-slate-900/60 overflow-y-auto';
+        m.innerHTML =
+          '<div class="min-h-full flex items-end sm:items-center justify-center p-0 sm:p-4">' +
+          '<div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-3">' +
+          '<div class="flex items-center justify-between"><h3 class="text-lg font-bold text-slate-900">💬 LINE 複製版報表</h3><button type="button" id="line-close" class="w-10 h-10 rounded-full bg-slate-100 text-slate-600">✕</button></div>' +
+          '<div><label class="block text-sm font-semibold text-slate-700 mb-1">報表類型</label><select id="line-kind" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-base bg-white"></select></div>' +
+          '<div id="line-opt-wrap"><label id="line-opt-label" class="block text-sm font-semibold text-slate-700 mb-1">選擇項目</label><select id="line-opt" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-base bg-white"></select></div>' +
+          '<div id="line-period-wrap"><label class="block text-sm font-semibold text-slate-700 mb-1">期間</label><select id="line-period" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-base bg-white"></select></div>' +
+          '<div class="flex flex-wrap gap-4 text-base"><label class="flex items-center gap-2"><input id="line-detail" type="checkbox" class="w-5 h-5" checked> 含明細</label><label id="line-budget-wrap" class="flex items-center gap-2"><input id="line-budget" type="checkbox" class="w-5 h-5"> 含預算對照</label></div>' +
+          '<textarea id="line-text" readonly rows="13" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-3 text-base leading-relaxed" style="font-size:16px"></textarea>' +
+          '<div class="grid grid-cols-2 gap-2"><button type="button" id="line-copy" class="py-3.5 rounded-xl bg-emerald-600 text-white text-base font-bold active:scale-95">📋 一鍵複製</button><button type="button" id="line-open" class="py-3.5 rounded-xl bg-[#06C755] text-white text-base font-bold active:scale-95">開啟 LINE 貼上</button></div>' +
+          '<p class="text-xs text-slate-500">按「一鍵複製」後，到 LINE 聊天室長按輸入框 → 貼上即可。內容已排成適合手機閱讀的格式。</p>' +
+          '</div></div>';
+        document.body.appendChild(m);
+        document.getElementById('line-close').addEventListener('click', () => m.classList.add('hidden'));
+        m.addEventListener('click', ev => { if (ev.target === m) m.classList.add('hidden'); });
+        document.getElementById('line-kind').addEventListener('change', e => { LN.kind = e.target.value; LN.period = LN.period || 'all'; lnFillOptions(null); lnRefresh(); });
+        document.getElementById('line-opt').addEventListener('change', e => { LN.optIdx = Number(e.target.value) || 0; lnRefresh(); });
+        document.getElementById('line-period').addEventListener('change', e => { LN.period = e.target.value; lnRefresh(); });
+        document.getElementById('line-detail').addEventListener('change', e => { LN.detail = e.target.checked; lnRefresh(); });
+        document.getElementById('line-budget').addEventListener('change', e => { LN.budget = e.target.checked; lnRefresh(); });
+        document.getElementById('line-copy').addEventListener('click', lnCopy);
+        document.getElementById('line-open').addEventListener('click', () => {
+          lnCopy(true);
+          const txt = document.getElementById('line-text').value;
+          window.open('https://line.me/R/msg/text/?' + encodeURIComponent(txt), '_blank');
+        });
+        return m;
+      }
+
+      function lnFillOptions(preset) {
+        const k = LN.kind;
+        const r = lnOptions(k, preset);
+        LN.opts = r.opts; LN.optIdx = r.idx;
+        const optWrap = document.getElementById('line-opt-wrap');
+        const sel = document.getElementById('line-opt');
+        optWrap.classList.toggle('hidden', !r.opts.length);
+        document.getElementById('line-opt-label').textContent = k === 'event' ? '選擇活動' : k === 'ledger' ? '選擇科目或大分類' : '選擇繳費項目';
+        if (k === 'ledger') {
+          const g = {};
+          r.opts.forEach((o, i) => { (g[o.grp] = g[o.grp] || []).push('<option value="' + i + '">' + esc(o.label) + '</option>'); });
+          sel.innerHTML = Object.keys(g).map(n => '<optgroup label="' + esc(n) + '">' + g[n].join('') + '</optgroup>').join('');
+        } else {
+          sel.innerHTML = r.opts.map((o, i) => '<option value="' + i + '">' + esc(o.label) + '</option>').join('');
+        }
+        sel.value = String(LN.optIdx);
+        const pw = document.getElementById('line-period-wrap');
+        const showPeriod = k === 'ledger' || k === 'journal';
+        pw.classList.toggle('hidden', !showPeriod);
+        if (showPeriod) {
+          const ps = [['all', '全年度'], ['thisMonth', '本月'], ['last7', '近 7 天'], ['last30', '近 30 天']];
+          for (let i = 1; i <= 12; i++) ps.push(['m' + lnPad(i), i + ' 月']);
+          const pe = document.getElementById('line-period');
+          pe.innerHTML = ps.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('');
+          pe.value = LN.period;
+        }
+        document.getElementById('line-budget-wrap').classList.toggle('hidden', !(k === 'overview'));
+        document.getElementById('line-detail').parentElement.classList.toggle('hidden', k === 'budget');
+      }
+
+      function lnRefresh() {
+        const ta = document.getElementById('line-text');
+        if (ta) ta.value = lnBuild();
+      }
+
+      function lnCopy(silent) {
+        const ta = document.getElementById('line-text');
+        const text = ta.value;
+        const done = () => { if (silent !== true) showToast('已複製！到 LINE 長按輸入框貼上即可'); };
+        const fallback = () => {
+          ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length + 1);
+          try { document.execCommand('copy'); done(); } catch (e) { showToast('請手動長按文字選取複製'); }
+          ta.setAttribute('readonly', 'readonly');
+        };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+        else fallback();
+      }
+
+      function openLine(kind, preset) {
+        const m = lnEnsureModal();
+        LN.kind = kind || 'overview';
+        LN.period = 'all';
+        const ks = document.getElementById('line-kind');
+        ks.innerHTML = LN_KINDS.map(k => '<option value="' + k[0] + '">' + k[1] + '</option>').join('');
+        ks.value = LN.kind;
+        document.getElementById('line-detail').checked = LN.detail;
+        document.getElementById('line-budget').checked = LN.budget;
+        lnFillOptions(preset);
+        lnRefresh();
+        m.classList.remove('hidden');
+      }
+
+      /* ---------- 掛載：按鈕、事件、跨日自動換日期 ---------- */
+      function initExtras() {
+        ezEnsure();
+        window.__openEasy = ezOpen;
+        window.__openLine = openLine;
+
+        const catList = document.getElementById('category-list');
+        if (catList) catList.addEventListener('click', onCategoryAction);
+        renderCategoryList();
+
+        // 各分頁頂端加「LINE 複製版」按鈕
+        const map = { report: 'overview', journal: 'journal', events: 'event', expdetail: 'ledger', churches: 'church', meetings: 'meeting' };
+        Object.keys(map).forEach(tab => {
+          const sec = document.getElementById('view-' + tab);
+          if (!sec || sec.querySelector('[data-line-btn]')) return;
+          const row = document.createElement('div');
+          row.className = 'no-print flex justify-end';
+          row.innerHTML = '<button type="button" data-line-btn="' + map[tab] + '" class="px-3.5 py-2 rounded-lg bg-[#06C755] text-white text-sm font-bold shadow-sm active:scale-95">💬 LINE 複製版</button>';
+          sec.insertBefore(row, sec.firstChild);
+          row.querySelector('button').addEventListener('click', () => {
+            const kind = map[tab];
+            openLine(kind, kind === 'event' ? (selectedEventForDetail == null ? undefined : selectedEventForDetail) : undefined);
+          });
+        });
+
+        // 記帳表單抬頭加入「大字簡易版」
+        const syncBtn = document.getElementById('btn-quick-cloud-sync');
+        if (syncBtn && !document.getElementById('btn-easy-open')) {
+          const eb = document.createElement('button');
+          eb.id = 'btn-easy-open'; eb.type = 'button';
+          eb.className = 'text-xs px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold';
+          eb.textContent = '🔠 大字簡易版';
+          eb.addEventListener('click', ezOpen);
+          syncBtn.parentNode.insertBefore(eb, syncBtn);
+        }
+
+        // 手機「更多」選單加入 LINE 報表
+        const more = document.getElementById('more-sheet');
+        if (more && !document.getElementById('more-line')) {
+          const inner = more.firstElementChild;
+          const b = document.createElement('button');
+          b.id = 'more-line'; b.type = 'button';
+          b.className = 'w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100';
+          b.textContent = '💬 LINE 複製版報表';
+          b.addEventListener('click', () => { more.classList.add('hidden'); openLine('overview'); });
+          inner.insertBefore(b, inner.firstChild);
+        }
+
+        // 記帳日期：App 開著跨過午夜或切回畫面時，若表單尚未動過，自動更新為「今天」
+        const refreshDate = () => {
+          const d = document.getElementById('tx-date');
+          const amt = document.getElementById('tx-amount');
+          const edit = document.getElementById('tx-edit-id');
+          if (d && (!edit || !edit.value) && (!amt || !amt.value) && d.value !== todayISO()) d.value = todayISO();
+        };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
+        window.addEventListener('focus', refreshDate);
       }
 
       function showToast(msg) {
@@ -2484,8 +3340,8 @@
         const regFee = Number(r.regFeePerPerson) || 0;
         if (hintEl) hintEl.textContent = `標準：活動分擔金 $${fmt(shareFee)}/間 ｜ 報名費 $${fmt(regFee)}/人`;
 
-        const shareAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動分擔金');
-        const regAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動報名費');
+        const shareAcc = sysAcc('share');
+        const regAcc = sysAcc('reg');
         const churches = state.settings.churches || [];
         tbody.innerHTML = '';
 
@@ -2597,6 +3453,7 @@
           if (evTxBox) evTxBox.classList.add('hidden');
           addBtn.classList.add('hidden');
           expBtn.classList.add('hidden');
+          const lnB0 = document.getElementById('btn-line-event'); if (lnB0) lnB0.classList.add('hidden');
           const eb0 = document.getElementById('event-edit-box'); if (eb0) eb0.classList.add('hidden');
           const ebtn0 = document.getElementById('btn-edit-event'); if (ebtn0) ebtn0.classList.add('hidden');
           dBody.innerHTML = '<tr><td colspan="6" class="px-3 py-10 text-center text-slate-400">請從左側點選任一活動以檢視收支明細。</td></tr>';
@@ -2801,16 +3658,16 @@
 
       function isChurchFeeAccount(accId) {
         const acc = state.accounts.find(a => a.id === accId);
-        return Boolean(acc && acc.type === 'income' && CHURCH_FEE_ACC_NAMES.includes(acc.name));
+        return Boolean(acc && acc.type === 'income' && ['annual', 'share', 'reg', 'care'].includes(acc.sysKey));
       }
 
       function getCurrentRateForAccount(acc) {
         const r = state.settings.feeRates || DEFAULT_SETTINGS.feeRates;
         if (!acc) return 0;
-        if (acc.name === '年度負擔金') return Number(r.annualFee) || 0;
-        if (acc.name === '活動分擔金') return Number(r.eventShareFee) || 0;
-        if (acc.name === '活動報名費') return Number(r.regFeePerPerson) || 0;
-        if (acc.name === '大手牽小手關懷金') return Number(r.careFee) || 0;
+        if (acc.sysKey === 'annual') return Number(r.annualFee) || 0;
+        if (acc.sysKey === 'share') return Number(r.eventShareFee) || 0;
+        if (acc.sysKey === 'reg') return Number(r.regFeePerPerson) || 0;
+        if (acc.sysKey === 'care') return Number(r.careFee) || 0;
         return 0;
       }
 
@@ -2819,7 +3676,7 @@
         if (!acc) return;
         const rate = getCurrentRateForAccount(acc);
         const ch = (document.getElementById('tx-party').value || '').trim();
-        const isReg = acc.name === '活動報名費';
+        const isReg = acc.sysKey === 'reg';
         const hc = Math.max(1, Number(document.getElementById('tx-headcount')?.value) || 1);
         const calcAmt = isReg ? rate * hc : rate;
         const calcEl = document.getElementById('tx-headcount-calc');
@@ -2847,7 +3704,7 @@
         if (!show) return;
 
         const rate = getCurrentRateForAccount(acc);
-        const isReg = acc && acc.name === '活動報名費';
+        const isReg = acc && acc.sysKey === 'reg';
         const multi = isMultiChurchAccount(acc) && !document.getElementById('tx-edit-id').value;
         if (acc && txChurchSelAcc !== acc.id) { txChurchSel.clear(); txChurchSelAcc = acc.id; }
         const selN = txChurchSel.size;
@@ -2955,9 +3812,9 @@
         const cardsEl = document.getElementById('churches-stat-cards');
         if (!tbody || !tfoot) return;
 
-        const annualAcc = state.accounts.find(a => a.type === 'income' && a.name === '年度負擔金');
-        const shareAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動分擔金');
-        const careAcc = state.accounts.find(a => a.type === 'income' && a.name === '大手牽小手關懷金');
+        const annualAcc = sysAcc('annual');
+        const shareAcc = sysAcc('share');
+        const careAcc = sysAcc('care');
         const exemptSet = new Set(state.settings.exemptChurches || []);
         let careTotal = 0, carePaidCount = 0, careDueCount = 0;
         const careUnpaid = [];
@@ -3016,8 +3873,8 @@
           grandTotal += rowSum;
 
           const missing = [];
-          if (annualSum <= 0) missing.push('年度負擔金');
-          if (!isExempt && careAcc && careSum <= 0) missing.push('大手牽小手關懷金');
+          if (annualSum <= 0) missing.push(annualAcc ? annualAcc.name : '年度負擔金');
+          if (!isExempt && careAcc && careSum <= 0) missing.push(careAcc.name);
           if (events.length > 0 && unpaidEventsForCh.length > 0) {
             missing.push(`活動分擔金(${unpaidEventsForCh.join('、')})`);
           }
@@ -3157,13 +4014,13 @@
               </span>
             </td>
             <td class="px-3 py-2 text-slate-600">${a.category}</td>
-            <td class="px-3 py-2 font-medium text-slate-900">${a.name}</td>
+            <td class="px-3 py-2 font-medium text-slate-900">${a.name}${a.sysKey ? ` <span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle" title="系統核心科目：可改名，但不能刪除">🔒${SYS_LABEL[a.sysKey] || '系統'}</span>` : ''}</td>
             <td class="px-3 py-2 text-right tabular-nums text-slate-600">${fmt(a.b2025)}</td>
             <td class="px-3 py-2 text-right tabular-nums text-slate-700">${fmt(a25)}</td>
             <td class="px-3 py-2 text-right tabular-nums font-semibold text-slate-900">${fmt(a.b2026)}</td>
             <td class="px-3 py-2 text-center space-x-1 whitespace-nowrap">
               <button data-acc-action="edit" data-id="${a.id}" class="px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-200">編輯</button>
-              <button data-acc-action="delete" data-id="${a.id}" class="px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-100">刪除</button>
+              ${a.sysKey ? '' : `<button data-acc-action="delete" data-id="${a.id}" class="px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-100">刪除</button>`}
             </td>
           `;
           tbody.appendChild(tr);
@@ -3573,7 +4430,7 @@
 
         // Clear current year's transactions for the new year
         state.transactions = [];
-        document.getElementById('tx-date').value = `${s.currentYear}-01-01`;
+        document.getElementById('tx-date').value = todayISO();
         document.getElementById('tx-voucher').value = suggestNextVoucher();
 
         saveState();
@@ -3595,12 +4452,14 @@
       }
 
       function renderAll() {
+        ensureSysKeys();
         syncDynamicLabels();
         populateEventControls();
         renderKPIs();
         renderReportTables();
         renderJournal();
         renderAccountsList();
+        renderCategoryList();
         populateExpDetailCatFilter();
         renderExpDetailTable();
         renderEventsView();
@@ -3660,6 +4519,7 @@
       function resetAccountForm() {
         document.getElementById('account-form').reset();
         document.getElementById('acc-edit-id').value = '';
+        document.getElementById('acc-type').disabled = false;
         document.getElementById('acc-form-title').textContent = '新增會計科目';
         document.getElementById('btn-submit-acc').textContent = '加入會計科目';
         document.getElementById('btn-cancel-acc-edit').classList.add('hidden');
@@ -3676,9 +4536,10 @@
           });
         }
         loadState();
-        document.getElementById('tx-date').value = `${state.settings.currentYear}-11-12`;
+        ensureSysKeys();
+        document.getElementById('tx-date').value = todayISO();
         const mtgDateEl = document.getElementById('mtg-date');
-        if (mtgDateEl) mtgDateEl.value = `${state.settings.currentYear}-11-12`;
+        if (mtgDateEl) mtgDateEl.value = todayISO();
         document.getElementById('tx-voucher').value = suggestNextVoucher();
         populateWalletControls();
         populateAccountDropdown();
@@ -3989,11 +4850,7 @@
           document.getElementById('tx-amount').value = '';
         });
 
-        document.getElementById('btn-mobile-fab').addEventListener('click', () => {
-          switchTab('journal');
-          if (window.__openTxSheet) window.__openTxSheet(); else window.scrollTo({ top: 0, behavior: 'smooth' });
-          setTimeout(() => document.getElementById('tx-amount').focus(), 200);
-        });
+        document.getElementById('btn-mobile-fab').addEventListener('click', () => { window.__openEasy(); });
 
         // Transaction form
         document.getElementById('tx-type').addEventListener('change', populateAccountDropdown);
@@ -4040,14 +4897,14 @@
                 eventName: evName,
                 amount: perAmt,
                 party: ch,
-                memo: evName && accSel.name === '活動分擔金' ? `${evName} - ${ch} 活動分擔金` : `${ch} - ${accSel.name}`,
+                memo: evName && accSel.sysKey === 'share' ? `${evName} - ${ch} ${accSel.name}` : `${ch} - ${accSel.name}`,
                 note
               });
             });
             txChurchSel.clear();
             document.getElementById('tx-form').reset();
             document.getElementById('tx-edit-id').value = '';
-            document.getElementById('tx-date').value = `${state.settings.currentYear}-11-12`;
+            document.getElementById('tx-date').value = todayISO();
             document.getElementById('tx-voucher').value = suggestNextVoucher();
             setTxTypeUI('expense');
             setTxWalletUI(state.settings.wallets[0] || '現金');
@@ -4082,7 +4939,7 @@
           document.getElementById('form-title').textContent = '新增收支傳票';
           document.getElementById('btn-submit-tx').textContent = '登錄傳票';
           document.getElementById('btn-cancel-edit').classList.add('hidden');
-          document.getElementById('tx-date').value = `${state.settings.currentYear}-11-12`;
+          document.getElementById('tx-date').value = todayISO();
           document.getElementById('tx-voucher').value = suggestNextVoucher();
           setTxTypeUI('expense');
           setTxWalletUI(state.settings.wallets[0] || '現金');
@@ -4096,7 +4953,7 @@
           document.getElementById('form-title').textContent = '新增收支傳票';
           document.getElementById('btn-submit-tx').textContent = '登錄傳票';
           document.getElementById('btn-cancel-edit').classList.add('hidden');
-          document.getElementById('tx-date').value = `${state.settings.currentYear}-11-12`;
+          document.getElementById('tx-date').value = todayISO();
           document.getElementById('tx-voucher').value = suggestNextVoucher();
           setTxTypeUI('expense');
           setTxWalletUI(state.settings.wallets[0] || '現金');
@@ -4380,13 +5237,25 @@
           const a2025 = Number(document.getElementById('acc-a2025').value) || 0;
           const b2026 = Number(document.getElementById('acc-budget-2026').value) || 0;
           if (!name) return;
+          if (state.accounts.some(a => a.type === type && a.name === name && a.id !== editId)) {
+            showToast('同類型已有相同名稱的科目');
+            return;
+          }
+          if (editId) {
+            const cur = state.accounts.find(a => a.id === editId);
+            if (cur && !cur.sysKey && cur.type !== type &&
+                (state.transactions.some(t => t.accountId === editId) || Number(cur.directActual))) {
+              showToast('此科目已有帳務，不能更改收支別；請改為新增科目，再用「刪除→轉移」搬移帳務');
+              return;
+            }
+          }
 
           if (editId) {
             const idx = state.accounts.findIndex(a => a.id === editId);
             if (idx !== -1) {
               state.accounts[idx] = {
                 ...state.accounts[idx],
-                type, category, name,
+                type: state.accounts[idx].sysKey ? state.accounts[idx].type : type, category, name,
                 b2025,
                 a2025Orig: a2025,
                 a2025Corr: a2025,
@@ -4420,6 +5289,7 @@
           if (btn.dataset.accAction === 'edit') {
             document.getElementById('acc-edit-id').value = acc.id;
             document.getElementById('acc-type').value = acc.type;
+            document.getElementById('acc-type').disabled = Boolean(acc.sysKey);
             populateCategoryDropdown();
             document.getElementById('acc-category').value = acc.category;
             document.getElementById('acc-name').value = acc.name;
@@ -4430,9 +5300,13 @@
             document.getElementById('btn-submit-acc').textContent = '儲存科目變更';
             document.getElementById('btn-cancel-acc-edit').classList.remove('hidden');
           } else if (btn.dataset.accAction === 'delete') {
-            const used = state.transactions.some(t => t.accountId === id);
+            if (acc.sysKey) {
+              showToast(`「${acc.name}」是系統核心科目（收費／會議費自動入帳會用到），不能刪除；可改名，或把預算設為 0`);
+              return;
+            }
+            const used = state.transactions.some(t => t.accountId === id) || Number(acc.directActual);
             if (used) {
-              showToast(`科目「${acc.name}」已有流水帳紀錄，請先刪除或調整該筆傳票`);
+              openAccMove(acc);
               return;
             }
             openConfirm('刪除會計科目', `確定要刪除會計科目「${acc.name}」嗎？`, () => {
@@ -4655,7 +5529,7 @@
           const txParty = `${attendees.length}位幹部`;
 
           function createMeetingTx() {
-            const meetingAcc = state.accounts.find(a => a.type === 'expense' && a.name.includes('會議費')) || state.accounts.find(a => a.type === 'expense');
+            const meetingAcc = sysAcc('meeting') || state.accounts.find(a => a.type === 'expense' && a.name.includes('會議費')) || state.accounts.find(a => a.type === 'expense');
             if (!meetingAcc) return '';
             const id = 'tx-' + Date.now();
             state.transactions.push({
@@ -5063,7 +5937,7 @@
           const memo = document.getElementById('ev-tx-memo').value.trim() || (acc ? acc.name : '活動收支');
           state.transactions.push({
             id: 'tx-' + Date.now(),
-            date: `${state.settings.currentYear}-11-12`,
+            date: todayISO(),
             voucher: suggestNextVoucher(),
             type,
             wallet,
@@ -5090,14 +5964,14 @@
           if (!selectedEventForDetail) return;
           const hc = Math.floor(Number(document.getElementById('ev-direct-hc').value) || 0);
           if (hc < 1) { showToast('請輸入活動人數'); return; }
-          const regAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動報名費');
+          const regAcc = sysAcc('reg');
           if (!regAcc) { showToast('找不到「活動報名費」科目'); return; }
           const unit = Number((state.settings.feeRates || DEFAULT_SETTINGS.feeRates).regFeePerPerson) || 0;
           const amt = hc * unit;
           if (amt <= 0) { showToast('報名費／人為 0，請先於系統設定調整收費標準'); return; }
           state.transactions.push({
             id: 'tx-' + Date.now(),
-            date: `${state.settings.currentYear}-11-12`,
+            date: todayISO(),
             voucher: suggestNextVoucher(),
             type: 'income',
             wallet: state.settings.wallets[0] || '現金',
@@ -5126,7 +6000,7 @@
           const cbs = Array.from(document.querySelectorAll('input[data-ev-share-cb]:checked'));
           if (!selectedEventForDetail) return;
           if (cbs.length === 0) { showToast('請先勾選要登記分擔金的教會'); return; }
-          const shareAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動分擔金');
+          const shareAcc = sysAcc('share');
           if (!shareAcc) { showToast('找不到「活動分擔金」科目'); return; }
           const r = state.settings.feeRates || DEFAULT_SETTINGS.feeRates;
           const amt = Number(r.eventShareFee) || 1000;
@@ -5135,7 +6009,7 @@
             const ch = cb.dataset.evShareCb;
             state.transactions.push({
               id: 'tx-' + Date.now() + '-' + i,
-              date: `${state.settings.currentYear}-11-12`,
+              date: todayISO(),
               voucher: suggestNextVoucher(),
               type: 'income',
               wallet,
@@ -5156,12 +6030,12 @@
           const regBtn = e.target.closest('button[data-ev-reg]');
           if (!selectedEventForDetail) return;
           const r = state.settings.feeRates || DEFAULT_SETTINGS.feeRates;
-          const today = `${state.settings.currentYear}-11-12`;
+          const today = todayISO();
           const wallet = state.settings.wallets[0] || '現金';
 
           if (shareBtn) {
             const ch = shareBtn.dataset.evShare;
-            const shareAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動分擔金');
+            const shareAcc = sysAcc('share');
             const amt = Number(r.eventShareFee) || 1000;
             if (!shareAcc) { showToast('找不到「活動分擔金」科目'); return; }
             state.transactions.push({
@@ -5182,7 +6056,7 @@
             showToast(`已登記「${ch}」活動分擔金 $${fmt(amt)}`);
           } else if (regBtn) {
             const ch = regBtn.dataset.evReg;
-            const regAcc = state.accounts.find(a => a.type === 'income' && a.name === '活動報名費');
+            const regAcc = sysAcc('reg');
             const hcInp = document.querySelector(`input[data-ev-hc="${ch}"]`);
             const hc = Math.max(1, Number(hcInp?.value) || 1);
             const unitFee = Number(r.regFeePerPerson) || 200;
@@ -5223,7 +6097,7 @@
           applyChurchFeeAmount(true);
           const acc = state.accounts.find(a => a.id === accId);
           setTimeout(() => {
-            if (acc && acc.name === '活動報名費') {
+            if (acc && acc.sysKey === 'reg') {
               document.getElementById('tx-headcount').focus();
             } else {
               document.getElementById('tx-amount').focus();
@@ -5234,6 +6108,7 @@
         document.getElementById('chk-churches-unpaid-only').addEventListener('change', renderChurchTagsAndView);
         document.getElementById('btn-print-churches').addEventListener('click', () => window.print());
 
+        initExtras();
         // Modal controls
         document.getElementById('modal-cancel').addEventListener('click', closeConfirm);
         document.getElementById('modal-confirm').addEventListener('click', () => {
@@ -5266,7 +6141,7 @@
         document.getElementById('bnav-more').classList.toggle('is-active', MORE_TABS.indexOf(tab) > -1);
         if (!isMobile()) return;
         var fab = document.getElementById('btn-mobile-fab');
-        if (fab) fab.classList.toggle('hidden', tab === 'journal' || tab === 'accounts');
+        if (fab) fab.classList.toggle('hidden', tab === 'accounts');
       };
       window.__openTxSheet = function () { if (isMobile()) body.classList.add('tx-sheet-open'); };
       function closeSheet() { body.classList.remove('tx-sheet-open'); }
@@ -5339,6 +6214,7 @@
   }
   function chDisp(c) { return /教會$/.test(c) ? c : c + '教會'; }
   function q(sv) { return '"' + String(sv).replace(/"/g, '""') + '"'; }
+  function sysName(d, key, def) { var a = d.acc.filter(function (x) { return x.sysKey === key; })[0]; return a ? a.name : def; }
   function R(col) { return "'" + DET + "'!$" + col + ':$' + col; }
 
   /* ---------- ExcelJS 樣式工具 ---------- */
@@ -5607,12 +6483,12 @@
     titleBlock(wsCh, s.orgName + ' ' + s.currentYear + ' 年度 — 各教會繳費對帳表', sub + '　｜　淺紅底＝應繳項目 $0（未登錄）', cTot);
     head(wsCh, 4, ['繳費項目'].concat(churches.map(chDisp)).concat(['項目合計']));
     var items = [];
-    if (only == null) items.push({ lab: '年度負擔金', acc: '年度負擔金', ev: null });
-    if (only != null) items.push({ lab: (only || GEN) + ' 活動分擔金', acc: '活動分擔金', ev: only || GEN });
-    else if ((s.events || []).length) (s.events || []).forEach(function (ev) { items.push({ lab: ev + ' 活動分擔金', acc: '活動分擔金', ev: ev }); });
-    else items.push({ lab: '活動分擔金', acc: '活動分擔金', ev: null });
-    if (only == null) items.push({ lab: CARE, acc: CARE, ev: null, care: true });
-    var extra = only != null ? [{ lab: '活動報名費（參考）', acc: '活動報名費', ev: only || GEN, ref: true }] : [];
+    if (only == null) items.push({ lab: '年度負擔金', acc: sysName(d, 'annual', '年度負擔金'), ev: null });
+    if (only != null) items.push({ lab: (only || GEN) + ' 活動分擔金', acc: sysName(d, 'share', '活動分擔金'), ev: only || GEN });
+    else if ((s.events || []).length) (s.events || []).forEach(function (ev) { items.push({ lab: ev + ' 活動分擔金', acc: sysName(d, 'share', '活動分擔金'), ev: ev }); });
+    else items.push({ lab: '活動分擔金', acc: sysName(d, 'share', '活動分擔金'), ev: null });
+    if (only == null) items.push({ lab: CARE, acc: sysName(d, 'care', CARE), ev: null, care: true });
+    var extra = only != null ? [{ lab: '活動報名費（參考）', acc: sysName(d, 'reg', '活動報名費'), ev: only || GEN, ref: true }] : [];
     var r5 = 5, flagged = [], ir = [];
     function chCell(it, ch, r, c) {
       var cond = it.ev != null;
