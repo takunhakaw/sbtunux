@@ -1233,6 +1233,22 @@
         </div>
       </div>
 
+      <!-- Backup & Restore -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3 no-print">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">💾 資料備份與還原</h3>
+          <p class="text-xs text-slate-500 mt-0.5">備份檔包含全部科目、預算、流水帳、會議（含照片）、教會名單與設定。建議每月、每次年度結轉前各備份一次，存到手機相簿以外的地方（雲端硬碟或 LINE 記事本）。</p>
+        </div>
+        <div id="backup-status" class="text-xs text-slate-600"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btn-backup-download" type="button" class="py-3 rounded-xl bg-emerald-600 text-white font-bold text-base hover:bg-emerald-700 active:scale-95">⬇️ 下載完整備份檔（.json）</button>
+          <button id="btn-backup-restore" type="button" class="py-3 rounded-xl border-2 border-amber-500 text-amber-800 font-bold text-base hover:bg-amber-50 active:scale-95">⬆️ 從備份檔還原</button>
+        </div>
+        <input id="backup-file" type="file" accept=".json,application/json" class="hidden" />
+        <p class="text-xs text-slate-500">還原會以備份檔取代目前所有資料（還原前會自動在本機留一份「還原前暫存」，可用下方按鈕救回）。</p>
+        <button id="btn-backup-undo" type="button" class="hidden text-xs underline text-slate-600">↩︎ 撤銷上次還原（回到還原前的資料）</button>
+      </div>
+
       <!-- Archived Years -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
         <div>
@@ -1358,7 +1374,7 @@
   <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl space-y-4">
       <h3 id="modal-title" class="text-base font-bold text-slate-900">確認操作</h3>
-      <p id="modal-message" class="text-sm text-slate-600"></p>
+      <p id="modal-message" class="text-sm text-slate-600 whitespace-pre-line"></p>
       <div class="flex justify-end gap-2">
         <button id="modal-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">取消</button>
         <button id="modal-confirm" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 text-sm font-medium text-white hover:bg-rose-700">確定</button>
@@ -2701,6 +2717,7 @@
       /* ---------- 掛載：按鈕、事件、跨日自動換日期 ---------- */
       function initExtras() {
         ezEnsure();
+        initBackup();
         window.__openEasy = ezOpen;
         window.__openLine = openLine;
 
@@ -2755,6 +2772,94 @@
         };
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
         window.addEventListener('focus', refreshDate);
+      }
+
+      /* ===== 備份與還原 ===== */
+      const BK_LAST = 'sbtunux_last_backup';
+      const BK_PRE = 'sbtunux_pre_restore';
+      function bkSnapshot() {
+        return {
+          app: 'sbtunux-accounting', version: 2,
+          exportedAt: new Date().toISOString(),
+          useCorrected2025: state.useCorrected2025,
+          settings: state.settings,
+          accounts: state.accounts,
+          transactions: state.transactions,
+          meetings: state.meetings,
+          archivedYears: state.archivedYears
+        };
+      }
+      function bkStatus() {
+        const el = document.getElementById('backup-status');
+        if (!el) return;
+        let last = '';
+        try { last = localStorage.getItem(BK_LAST) || ''; } catch (e) {}
+        let days = '';
+        if (last) { const n = Math.floor((Date.now() - new Date(last).getTime()) / 86400000); days = n <= 0 ? '（今天）' : '（' + n + ' 天前）'; }
+        el.innerHTML = '目前資料：科目 <b>' + state.accounts.length + '</b>、流水帳 <b>' + state.transactions.length + '</b> 筆、會議 <b>' + (state.meetings || []).length + '</b> 場　｜　上次備份：' +
+          (last ? '<b>' + esc(last.slice(0, 10)) + '</b>' + days : '<span class="text-rose-600 font-semibold">尚未備份</span>');
+        const u = document.getElementById('btn-backup-undo');
+        let has = false; try { has = !!localStorage.getItem(BK_PRE); } catch (e) {}
+        if (u) u.classList.toggle('hidden', !has);
+      }
+      function bkDownload() {
+        const snap = bkSnapshot();
+        const t = new Date();
+        const stamp = t.getFullYear() + lnPad(t.getMonth() + 1) + lnPad(t.getDate()) + '-' + lnPad(t.getHours()) + lnPad(t.getMinutes());
+        const name = (state.settings.orgName || 'Sbtunux').replace(/[^\u4e00-\u9fa5A-Za-z0-9 _-]/g, '') + '_備份_' + stamp + '.json';
+        const blob = new Blob([JSON.stringify(snap)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        try { localStorage.setItem(BK_LAST, new Date().toISOString()); } catch (e) {}
+        bkStatus();
+        showToast('已產生備份檔：' + name);
+      }
+      function bkApply(d) {
+        const cur = bkSnapshot();
+        try { localStorage.setItem(BK_PRE, JSON.stringify(cur)); } catch (e) {}
+        const gas = state.settings.gasUrl;
+        state.settings = Object.assign({}, JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), d.settings || {});
+        if (!(state.settings.gasUrl || '').trim()) state.settings.gasUrl = gas;
+        state.accounts = d.accounts;
+        state.transactions = d.transactions;
+        state.meetings = Array.isArray(d.meetings) ? d.meetings : [];
+        state.archivedYears = Array.isArray(d.archivedYears) ? d.archivedYears : [];
+        if (typeof d.useCorrected2025 === 'boolean') state.useCorrected2025 = d.useCorrected2025;
+        ensureSysKeys();
+        saveState();
+        populateWalletControls(); populateAccountDropdown(); populateCategoryDropdown();
+        populateExpDetailCatFilter(); populateSettingsForm();
+        document.getElementById('tx-voucher').value = suggestNextVoucher();
+        renderAll(); bkStatus();
+      }
+      function initBackup() {
+        const f = document.getElementById('backup-file');
+        if (!f) return;
+        document.getElementById('btn-backup-download').addEventListener('click', bkDownload);
+        document.getElementById('btn-backup-restore').addEventListener('click', () => { f.value = ''; f.click(); });
+        f.addEventListener('change', () => {
+          const file = f.files && f.files[0];
+          if (!file) return;
+          const r = new FileReader();
+          r.onload = () => {
+            let d;
+            try { d = JSON.parse(r.result); } catch (e) { showToast('這不是有效的備份檔（無法讀取）'); return; }
+            if (!d || !Array.isArray(d.accounts) || !d.accounts.length || !Array.isArray(d.transactions)) { showToast('備份檔格式不符，無法還原'); return; }
+            const when = d.exportedAt ? d.exportedAt.slice(0, 16).replace('T', ' ') : '未知時間';
+            openConfirm('確定要還原備份？',
+              '備份時間：' + when + '\n備份內容：科目 ' + d.accounts.length + '、流水帳 ' + d.transactions.length + ' 筆、會議 ' + (d.meetings || []).length + ' 場。\n\n還原後會取代目前所有資料（目前資料會先自動暫存，可撤銷）。',
+              () => { bkApply(d); showToast('還原完成'); });
+          };
+          r.readAsText(file);
+        });
+        document.getElementById('btn-backup-undo').addEventListener('click', () => {
+          let raw = null; try { raw = localStorage.getItem(BK_PRE); } catch (e) {}
+          if (!raw) return;
+          openConfirm('撤銷上次還原', '要回到還原之前的資料嗎？', () => { bkApply(JSON.parse(raw)); try { localStorage.removeItem(BK_PRE); } catch (e) {} bkStatus(); showToast('已撤銷還原'); });
+        });
+        bkStatus();
       }
 
       function showToast(msg) {
@@ -4460,6 +4565,7 @@
         renderJournal();
         renderAccountsList();
         renderCategoryList();
+        bkStatus();
         populateExpDetailCatFilter();
         renderExpDetailTable();
         renderEventsView();
