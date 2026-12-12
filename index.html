@@ -175,6 +175,37 @@
       body.printing-expdetail #view-expdetail { margin: 0 !important; }
     }
 
+    /* ===== 簽領表（公版） ===== */
+    .ss-paper{background:#fff;width:210mm;min-height:297mm;margin:0 auto;padding:14mm 14mm 12mm;box-shadow:0 2px 12px rgba(0,0,0,.2);font-family:"DFKai-SB","BiauKai","標楷體","Noto Serif TC","PMingLiU",serif;color:#000}
+    .ss-paper .ss-org{text-align:center;font-size:12pt}
+    .ss-paper .ss-ttl{text-align:center;font-size:22pt;font-weight:700;letter-spacing:8px;margin:2px 0 10px}
+    .ss-paper table.ss-info{width:100%;border-collapse:collapse;margin-bottom:8px;font-size:12pt}
+    .ss-paper table.ss-info td{padding:3px 4px;vertical-align:top}
+    .ss-paper table.ss-info td.k{width:74px;font-weight:700;white-space:nowrap}
+    .ss-paper table.ss-sg{width:100%;border-collapse:collapse;font-size:12pt;border:2px solid #000;table-layout:fixed}
+    .ss-paper table.ss-sg th,.ss-paper table.ss-sg td{border:1px solid #000;padding:4px 6px;height:12.5mm;overflow-wrap:anywhere}
+    .ss-paper table.ss-sg th{background:#e5e7eb;height:9mm;text-align:center}
+    .ss-paper table.ss-sg td.c{text-align:center}
+    .ss-paper table.ss-sg td.r{text-align:right;font-variant-numeric:tabular-nums}
+    .ss-paper table.ss-sg tr{break-inside:avoid;page-break-inside:avoid}
+    .ss-paper table.ss-sg tr.tot td{background:#f3f4f6;font-weight:700;height:10mm}
+    .ss-paper .ss-foot{margin-top:6mm;font-size:12pt;line-height:1.7}
+    .ss-paper .ss-sign{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14mm;font-size:12pt;text-align:center;break-inside:avoid}
+    .ss-paper .ss-sign .ln{display:inline-block;min-width:26mm;border-bottom:1px solid #000;padding-bottom:1px}
+    .ss-orow{display:grid;grid-template-columns:20px 88px 1fr 72px;gap:6px;align-items:center;font-size:13px}
+    .ss-orow input[type=text],.ss-orow input[type=number]{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:4px 7px;font-size:13px}
+    .ss-crow{display:grid;grid-template-columns:1fr 1fr 72px 32px;gap:6px;align-items:center}
+    .ss-crow input{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:4px 7px;font-size:13px}
+    @media (max-width:767px){ .ss-paper{zoom:.45} .ss-orow input,.ss-crow input{font-size:16px} }
+    @media print {
+      body.printing-signsheet .ss-panel{display:none !important}
+      body.printing-signsheet main{max-width:none !important;width:100% !important;padding:0 !important;margin:0 !important}
+      body.printing-signsheet #ss-grid{display:block !important}
+      body.printing-signsheet .ss-wrap{overflow:visible !important}
+      body.printing-signsheet .ss-paper{box-shadow:none !important;margin:0 !important;width:auto !important;min-height:0 !important;padding:0 !important;zoom:1 !important}
+      body.printing-signsheet #print-signoff-footer{display:none !important}
+    }
+
     /* ===== 登入畫面遮罩樣式 ===== */
     #login-overlay {
       position: fixed;
@@ -252,6 +283,9 @@
           </button>
           <button data-tab="churches" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
             教會繳費
+          </button>
+          <button data-tab="signsheet" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
+            簽領表
           </button>
           <button data-tab="accounts" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
             系統設定
@@ -958,6 +992,100 @@
       </div>
     </section>
 
+    <!-- TAB: 簽領表（公版） -->
+    <section id="view-signsheet" class="tab-view hidden space-y-4">
+      <div id="ss-grid" class="grid grid-cols-1 xl:grid-cols-[400px_1fr] gap-5 items-start">
+        <div class="ss-panel no-print bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div class="pb-3 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">📝 簽領表（公版）</h2>
+            <p class="text-xs text-slate-500 mt-0.5">自訂事由、時間、地點與金額，勾選現有幹部或新增人員，可直接列印，或一鍵入帳為支出傳票。</p>
+          </div>
+
+          <div>
+            <label for="ss-title" class="block text-xs font-medium text-slate-600 mb-1">表單標題</label>
+            <input id="ss-title" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label for="ss-purpose" class="block text-xs font-medium text-slate-600 mb-1">簽領事由／目的</label>
+            <input id="ss-purpose" type="text" placeholder="例：2026 第一次幹部會議會議費" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="ss-date" class="block text-xs font-medium text-slate-600 mb-1">日期</label>
+              <input id="ss-date" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label for="ss-time" class="block text-xs font-medium text-slate-600 mb-1">時間（選填）</label>
+              <input id="ss-time" type="text" placeholder="例：09:00–12:00" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label for="ss-place" class="block text-xs font-medium text-slate-600 mb-1">地點</label>
+            <input id="ss-place" type="text" placeholder="例：高遶教會" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="ss-fee" class="block text-xs font-medium text-slate-600 mb-1">每人金額（元）</label>
+              <input id="ss-fee" type="number" min="0" step="1" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums font-semibold focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label for="ss-minrows" class="block text-xs font-medium text-slate-600 mb-1">最少顯示列數（含空白列）</label>
+              <input id="ss-minrows" type="number" min="0" step="1" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label for="ss-remark" class="block text-xs font-medium text-slate-600 mb-1">備註（選填，印在表格下方）</label>
+            <textarea id="ss-remark" rows="2" placeholder="例：領款後請簽章，款項以現金發放" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700">
+            <input id="ss-showsign" type="checkbox" class="rounded text-emerald-600" /> 表尾顯示「區會長／會計／出納」簽核欄（姓名取自系統設定）
+          </label>
+
+          <div class="pt-3 border-t border-slate-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-slate-700">幹部名單（勾選要簽領者）</span>
+              <span class="text-xs space-x-2">
+                <button id="ss-all-on" type="button" class="text-emerald-700 hover:underline font-medium">全選</button>
+                <button id="ss-all-off" type="button" class="text-slate-500 hover:underline">全不選</button>
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-500 mb-1.5">姓名預設取自「系統設定」的幹部名單，可在此單次覆寫；最右欄為個別金額，留空＝使用每人金額。</div>
+            <div id="ss-officers" class="space-y-1.5"></div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200">
+            <div class="text-xs font-semibold text-slate-700 mb-1.5">自行新增簽領人員</div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="ss-add-name" type="text" placeholder="姓名" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <input id="ss-add-title" type="text" placeholder="職稱／身分（選填）" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <button id="ss-btn-add" type="button" class="mt-2 w-full py-1.5 rounded-lg bg-slate-800 text-white text-sm font-medium hover:bg-slate-700">＋ 加入名單</button>
+            <div id="ss-customs" class="mt-2 space-y-1.5"></div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <div class="text-xs font-semibold text-slate-700">入帳至流水帳（選用）</div>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="ss-acc" class="col-span-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"></select>
+              <select id="ss-wallet" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"></select>
+              <select id="ss-event" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"></select>
+            </div>
+            <button id="ss-btn-post" type="button" class="w-full py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700">💰 將合計入帳為支出傳票</button>
+            <div class="text-[11px] text-slate-500">以表單日期與合計金額產生一筆支出傳票，摘要為「事由」，備註記錄領款人名單。</div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2">
+            <button id="ss-btn-print" type="button" class="py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-700">🖨 列印／存成 PDF</button>
+            <button id="ss-btn-reset" type="button" class="py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">重設此表單</button>
+          </div>
+        </div>
+
+        <div class="ss-wrap overflow-x-auto">
+          <div id="ss-paper" class="ss-paper"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 4: System Settings, Accounts & 2025 Audit -->
     <section id="view-accounts" class="tab-view hidden space-y-6">
       <!-- Top Row: Year/Variables Settings & Add/Edit Account (2 Columns) -->
@@ -1291,6 +1419,7 @@
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
       <button type="button" data-go="expdetail" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">📑 支出明細表</button>
       <button type="button" data-go="churches" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">⛪ 教會繳費</button>
+      <button type="button" data-go="signsheet" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">📝 簽領表</button>
       <button type="button" data-go="accounts" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">⚙️ 系統設定</button>
     </div>
   </div>
@@ -2720,6 +2849,7 @@
         initBackup();
         window.__openEasy = ezOpen;
         window.__openLine = openLine;
+        window.__sbtApi = { getState: () => state, saveState, renderAll, suggestNextVoucher, showToast, openConfirm, switchTab };
 
         const catList = document.getElementById('category-list');
         if (catList) catList.addEventListener('click', onCategoryAction);
@@ -4593,11 +4723,12 @@
 
         const kpiStrip = document.getElementById('kpi-strip');
         if (kpiStrip) {
-          kpiStrip.classList.toggle('hidden', tabName === 'journal');
+          kpiStrip.classList.toggle('hidden', tabName === 'journal' || tabName === 'signsheet');
           kpiStrip.classList.toggle('sm:grid', tabName === 'journal');
         }
 
         if (window.__syncNav) window.__syncNav(tabName);
+        if (tabName === 'signsheet' && window.__ssRefresh) window.__ssRefresh();
         document.querySelectorAll('.nav-tab').forEach(btn => {
           if (btn.dataset.tab === tabName) {
             btn.classList.add('bg-emerald-600', 'text-white');
@@ -6234,7 +6365,7 @@
     (function () {
       var body = document.body;
       var more = document.getElementById('more-sheet');
-      var MORE_TABS = ['expdetail', 'churches', 'accounts'];
+      var MORE_TABS = ['expdetail', 'churches', 'signsheet', 'accounts'];
       function isMobile() { return window.matchMedia('(max-width: 767px)').matches; }
       function go(tab) {
         var b = document.querySelector('.nav-tab[data-tab="' + tab + '"]');
@@ -6946,6 +7077,204 @@
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function () { clearTimeout(obsT); obsT = setTimeout(relabel, 50); }).observe(document.body, { childList: true, subtree: true });
   }
   window.__sbtExport = { buildMain: buildMain, exportExpDetail: exportExpDetail, exportMeetings: exportMeetings, exportJournal: exportJournal };
+})();
+</script>
+
+<script>
+/* ===== 簽領表（公版）模組：幹部姓名／帳戶／活動取自主系統，可列印或入帳為支出傳票 ===== */
+(function () {
+  'use strict';
+  var FK = 'sbtunux_signsheet_v1';
+  var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmt(n) { return (Number(n) || 0).toLocaleString('zh-TW'); }
+  function api() { return window.__sbtApi || null; }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function toast(m) { var a = api(); if (a) a.showToast(m); else alert(m); }
+
+  function sys() {
+    var a = api(), st = a ? a.getState() : null, s = st ? st.settings : {};
+    var off = Object.assign({}, s.officers || {});
+    if (!off['區會長']) off['區會長'] = s.presidentName || '';
+    if (!off['會計']) off['會計'] = s.accountantName || '';
+    if (!off['出納']) off['出納'] = s.treasurerName || '';
+    return { st: st, s: s, off: off };
+  }
+  function blank() {
+    var o = {}; ROLES.forEach(function (r) { o[r] = { on: false, name: '', amt: null }; });
+    return { title: '簽　領　表', purpose: '', date: today(), time: '', place: '', fee: 1000, minrows: 10, remark: '', showSign: true,
+      officers: o, customs: [], accId: '', wallet: '', event: '' };
+  }
+  var S = blank();
+  try {
+    var raw = JSON.parse(localStorage.getItem(FK) || 'null');
+    if (raw) { S = Object.assign(blank(), raw); ROLES.forEach(function (r) { S.officers[r] = Object.assign({ on: false, name: '', amt: null }, S.officers[r] || {}); }); }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(FK, JSON.stringify(S)); } catch (e) {} }
+
+  function cn(n) {
+    n = Math.round(Number(n) || 0); if (n === 0) return '零';
+    var d = '零壹貳參肆伍陸柒捌玖', u = ['', '拾', '佰', '仟'], big = ['', '萬', '億'], out = '', gi = 0;
+    while (n > 0) {
+      var g = n % 10000; n = Math.floor(n / 10000);
+      if (g > 0) {
+        var s = '', z = false;
+        for (var i = 3; i >= 0; i--) {
+          var v = Math.floor(g / Math.pow(10, i)) % 10;
+          if (v === 0) { if (s && !z) z = true; } else { if (z) { s += '零'; z = false; } s += d[v] + u[i]; }
+        }
+        out = s + big[gi] + out;
+      } else if (out && gi > 0 && !/^零/.test(out)) out = '零' + out;
+      gi++;
+    }
+    return out;
+  }
+  function amtOf(x) { return (x.amt == null || x.amt === '') ? (Number(S.fee) || 0) : (Number(x.amt) || 0); }
+  function nameOf(r) { return (S.officers[r].name || sys().off[r] || '').trim(); }
+  function rowsList() {
+    var rows = [];
+    ROLES.forEach(function (r) { var o = S.officers[r]; if (o.on) rows.push({ role: r, name: nameOf(r), amt: amtOf(o) }); });
+    S.customs.forEach(function (c) { rows.push({ role: c.title, name: c.name, amt: amtOf(c) }); });
+    return rows;
+  }
+
+  var INPUTS = { title: 'ss-title', purpose: 'ss-purpose', date: 'ss-date', time: 'ss-time', place: 'ss-place', fee: 'ss-fee', minrows: 'ss-minrows', remark: 'ss-remark' };
+
+  function fillSelects() {
+    var c = sys(), st = c.st; if (!st) return;
+    var accs = st.accounts.filter(function (a) { return a.type === 'expense'; });
+    var def = st.accounts.filter(function (a) { return a.sysKey === 'meeting'; })[0] || accs[0];
+    if (!S.accId || !accs.some(function (a) { return a.id === S.accId; })) S.accId = def ? def.id : '';
+    $('ss-acc').innerHTML = '<option value="" disabled>入帳科目（支出）</option>' + (c.s.expenseCategories || []).map(function (cat) {
+      var items = accs.filter(function (a) { return a.category === cat; });
+      return items.length ? '<optgroup label="' + esc(cat) + '">' + items.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('') + '</optgroup>' : '';
+    }).join('');
+    $('ss-acc').value = S.accId;
+    var w = c.s.wallets || [];
+    if (!S.wallet || w.indexOf(S.wallet) < 0) S.wallet = w[0] || '現金';
+    $('ss-wallet').innerHTML = w.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('');
+    $('ss-wallet').value = S.wallet;
+    var ev = c.s.events || [];
+    if (S.event && ev.indexOf(S.event) < 0) S.event = '';
+    $('ss-event').innerHTML = '<option value="">無（一般會務）</option>' + ev.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('');
+    $('ss-event').value = S.event;
+  }
+
+  function renderForm() {
+    Object.keys(INPUTS).forEach(function (k) { var el = $(INPUTS[k]); if (el && el.value !== String(S[k])) el.value = S[k]; });
+    $('ss-showsign').checked = !!S.showSign;
+    $('ss-officers').innerHTML = ROLES.map(function (r) {
+      var o = S.officers[r], def = sys().off[r] || '';
+      return '<div class="ss-orow"><input type="checkbox" data-r="' + r + '" data-k="on"' + (o.on ? ' checked' : '') + ' class="rounded text-emerald-600">' +
+        '<span class="font-semibold text-slate-800 truncate">' + r + '</span>' +
+        '<input type="text" data-r="' + r + '" data-k="name" value="' + esc(o.name) + '" placeholder="' + esc(def || '姓名') + '">' +
+        '<input type="number" data-r="' + r + '" data-k="amt" value="' + (o.amt == null ? '' : o.amt) + '" placeholder="' + (Number(S.fee) || 0) + '" title="留空＝每人金額"></div>';
+    }).join('');
+    $('ss-customs').innerHTML = S.customs.map(function (c, i) {
+      return '<div class="ss-crow"><input type="text" data-c="' + i + '" data-k="name" value="' + esc(c.name) + '" placeholder="姓名">' +
+        '<input type="text" data-c="' + i + '" data-k="title" value="' + esc(c.title) + '" placeholder="職稱">' +
+        '<input type="number" data-c="' + i + '" data-k="amt" value="' + (c.amt == null ? '' : c.amt) + '" placeholder="' + (Number(S.fee) || 0) + '">' +
+        '<button type="button" data-del="' + i + '" class="h-7 rounded-lg border border-rose-200 text-rose-600 text-xs hover:bg-rose-50">✕</button></div>';
+    }).join('');
+  }
+
+  function renderPaper() {
+    var host = $('ss-paper'); if (!host) return;
+    var org = (sys().s.orgName || '').trim();
+    var rows = rowsList(), min = Math.max(0, Number(S.minrows) || 0), body = '';
+    rows.forEach(function (r, i) { body += '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + esc(r.role) + '</td><td class="c">' + esc(r.name) + '</td><td class="r">' + fmt(r.amt) + '</td><td></td><td></td></tr>'; });
+    for (var i = rows.length; i < min; i++) body += '<tr><td class="c">' + (i + 1) + '</td><td></td><td></td><td></td><td></td><td></td></tr>';
+    var total = rows.reduce(function (a, r) { return a + r.amt; }, 0);
+    var dt = S.date ? S.date.replace(/-/g, '/') : '';
+    var info = [['事　由', S.purpose], ['日　期', dt + (S.time ? '　' + S.time : '')], ['地　點', S.place]].filter(function (x) { return String(x[1]).trim(); });
+    var off = sys().off;
+    host.innerHTML =
+      '<div class="ss-org">' + esc(org) + '</div><div class="ss-ttl">' + esc(S.title) + '</div>' +
+      '<table class="ss-info">' + info.map(function (x) { return '<tr><td class="k">' + x[0] + '：</td><td>' + esc(x[1]) + '</td></tr>'; }).join('') +
+      '<tr><td class="k">標　準：</td><td>每人新臺幣 ' + fmt(S.fee) + ' 元</td></tr></table>' +
+      '<table class="ss-sg"><colgroup><col style="width:9%"><col style="width:20%"><col style="width:18%"><col style="width:15%"><col style="width:22%"><col style="width:16%"></colgroup>' +
+      '<thead><tr><th>項次</th><th>職稱／身分</th><th>姓名</th><th>金額（元）</th><th>領款人簽章</th><th>備註</th></tr></thead><tbody>' + body +
+      '<tr class="tot"><td colspan="3" style="text-align:right;letter-spacing:4px">合　計（' + rows.length + ' 人）</td><td class="r">' + fmt(total) + '</td><td colspan="2">新臺幣 ' + cn(total) + ' 元整</td></tr></tbody></table>' +
+      (S.remark.trim() ? '<div class="ss-foot">備註：' + esc(S.remark).replace(/\n/g, '<br>') + '</div>' : '') +
+      (S.showSign ? '<div class="ss-sign"><div>區會長：<span class="ln">' + esc(off['區會長'] || '') + '</span></div><div>會計：<span class="ln">' + esc(off['會計'] || '') + '</span></div><div>出納：<span class="ln">' + esc(off['出納'] || '') + '</span></div></div>' : '');
+  }
+  function refresh(full) { save(); if (full) renderForm(); renderPaper(); }
+  window.__ssRefresh = function () { if (!$('ss-paper')) return; fillSelects(); renderForm(); renderPaper(); };
+
+  function init() {
+    if (!$('ss-paper')) return;
+    Object.keys(INPUTS).forEach(function (k) {
+      $(INPUTS[k]).addEventListener('input', function (e) { S[k] = e.target.value; refresh(false); if (k === 'fee') renderForm(); });
+    });
+    $('ss-showsign').addEventListener('change', function (e) { S.showSign = e.target.checked; refresh(false); });
+    $('ss-acc').addEventListener('change', function (e) { S.accId = e.target.value; save(); });
+    $('ss-wallet').addEventListener('change', function (e) { S.wallet = e.target.value; save(); });
+    $('ss-event').addEventListener('change', function (e) { S.event = e.target.value; save(); });
+    $('ss-officers').addEventListener('input', function (e) {
+      var r = e.target.dataset.r, k = e.target.dataset.k; if (!r) return;
+      var o = S.officers[r];
+      if (k === 'on') o.on = e.target.checked; else if (k === 'name') o.name = e.target.value; else o.amt = e.target.value === '' ? null : Number(e.target.value);
+      refresh(false);
+    });
+    $('ss-all-on').addEventListener('click', function () { ROLES.forEach(function (r) { S.officers[r].on = true; }); refresh(true); });
+    $('ss-all-off').addEventListener('click', function () { ROLES.forEach(function (r) { S.officers[r].on = false; }); refresh(true); });
+    $('ss-customs').addEventListener('input', function (e) {
+      var i = e.target.dataset.c, k = e.target.dataset.k; if (i == null) return;
+      var c = S.customs[i];
+      if (k === 'amt') c.amt = e.target.value === '' ? null : Number(e.target.value); else c[k] = e.target.value;
+      refresh(false);
+    });
+    $('ss-customs').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-del]'); if (!b) return;
+      S.customs.splice(Number(b.dataset.del), 1); refresh(true);
+    });
+    function addCustom() {
+      var n = $('ss-add-name').value.trim(); if (!n) { $('ss-add-name').focus(); return; }
+      S.customs.push({ name: n, title: $('ss-add-title').value.trim(), amt: null });
+      $('ss-add-name').value = ''; $('ss-add-title').value = ''; refresh(true); $('ss-add-name').focus();
+    }
+    $('ss-btn-add').addEventListener('click', addCustom);
+    $('ss-add-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+    $('ss-btn-print').addEventListener('click', function () { window.print(); });
+    $('ss-btn-reset').addEventListener('click', function () {
+      var a = api(), go = function () { S = blank(); window.__ssRefresh(); save(); toast('已重設簽領表'); };
+      if (a) a.openConfirm('重設簽領表', '確定要清除目前簽領表的所有填寫內容嗎？', go); else if (confirm('確定重設？')) go();
+    });
+    $('ss-btn-post').addEventListener('click', function () {
+      var a = api(); if (!a) return;
+      var rows = rowsList(), total = rows.reduce(function (x, r) { return x + r.amt; }, 0);
+      if (!rows.length || total <= 0) { toast('請先勾選或新增簽領人員，且合計需大於 0'); return; }
+      if (!S.accId) { toast('請選擇入帳科目'); return; }
+      if (!S.date) { toast('請填寫日期'); return; }
+      var st = a.getState(), acc = st.accounts.filter(function (x) { return x.id === S.accId; })[0];
+      var memo = (S.purpose || '').trim() || S.title.replace(/\s|　/g, '') || (acc ? acc.name : '簽領');
+      var go = function () {
+        st.transactions.push({
+          id: 'tx-' + Date.now(), date: S.date, voucher: a.suggestNextVoucher(), type: 'expense', wallet: S.wallet,
+          accountId: S.accId, eventName: S.event || '', amount: total, party: rows.length + '位領款人',
+          memo: memo, note: (S.place ? '地點：' + S.place + '｜' : '') + '簽領：' + rows.map(function (r) { return r.name ? r.role + '(' + r.name + ')' : r.role; }).join('、')
+        });
+        a.saveState(); a.renderAll(); window.__ssRefresh();
+        toast('已入帳「' + (acc ? acc.name : '') + '」$' + fmt(total));
+      };
+      a.openConfirm('入帳為支出傳票', '將以 ' + S.date + ' 入帳：\n科目：' + (acc ? acc.name : '') + '\n金額：$' + fmt(total) + '（' + rows.length + ' 人）\n帳戶：' + S.wallet + '\n\n確定入帳嗎？（同一份簽領表請勿重複入帳）', go);
+    });
+
+    window.addEventListener('beforeprint', function () {
+      var v = $('view-signsheet');
+      if (!v || v.classList.contains('hidden') || document.body.classList.contains('printing-receipt')) return;
+      renderPaper();
+      document.body.classList.add('printing-signsheet');
+      if (!$('ss-page-style')) { var st = document.createElement('style'); st.id = 'ss-page-style'; st.textContent = '@page { size: A4 portrait; margin: 12mm; }'; document.head.appendChild(st); }
+    });
+    window.addEventListener('afterprint', function () {
+      document.body.classList.remove('printing-signsheet');
+      var st = $('ss-page-style'); if (st) st.remove();
+    });
+    window.__ssRefresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
 })();
 </script>
 
