@@ -1391,6 +1391,11 @@
         <input id="backup-file" type="file" accept=".json,application/json" class="hidden" />
         <p class="text-xs text-slate-500">還原會以備份檔取代目前所有資料（還原前會自動在本機留一份「還原前暫存」，可用下方按鈕救回）。</p>
         <button id="btn-backup-undo" type="button" class="hidden text-xs underline text-slate-600">↩︎ 撤銷上次還原（回到還原前的資料）</button>
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <button id="btn-xlsx-import" type="button" class="w-full sm:w-auto px-4 py-2.5 rounded-xl border-2 border-sky-500 text-sky-800 font-bold text-sm hover:bg-sky-50">📥 從 Excel 封存檔匯入（年度封存 .xlsx）</button>
+          <input id="xlsx-import-file" type="file" accept=".xlsx" class="hidden" />
+          <p class="text-xs text-slate-500">可匯入「匯出該年度 Excel」產生的檔案。年度與系統目前年度相同時，併入流水帳（重複的傳票自動略過）；不同年度則放進「歷年封存」。</p>
+        </div>
       </div>
 
       <!-- 組別管理 -->
@@ -2914,7 +2919,7 @@
         initBackup();
         window.__openEasy = ezOpen;
         window.__openLine = openLine;
-        window.__sbtApi = { getState: () => state, saveState, renderAll, suggestNextVoucher, showToast, openConfirm, switchTab, bkSnapshot, bkApply, getPwd: () => adminPwd, setPwd: setAdminPwd, showLogin };
+        window.__sbtApi = { getState: () => state, saveState, renderAll, suggestNextVoucher, showToast, openConfirm, switchTab, bkSnapshot, bkApply, refreshAll: () => { populateWalletControls(); populateAccountDropdown(); populateCategoryDropdown(); populateExpDetailCatFilter(); populateSettingsForm(); renderAll(); }, getPwd: () => adminPwd, setPwd: setAdminPwd, showLogin };
 
         const catList = document.getElementById('category-list');
         if (catList) catList.addEventListener('click', onCategoryAction);
@@ -7711,6 +7716,125 @@
     });
     renderAb();
     setTimeout(function () { run(false); }, 2500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
+})();
+</script>
+
+<script>
+/* ===== 從 Excel 封存檔匯入（「匯出該年度 Excel」產生的檔案）===== */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function api() { return window.__sbtApi || null; }
+  function toast(m) { var a = api(); if (a) a.showToast(m); else alert(m); }
+  function fmt(n) { return (Number(n) || 0).toLocaleString('zh-TW'); }
+  function pad(n) { return ('0' + n).slice(-2); }
+  function val(c) {
+    var v = c ? c.value : null;
+    if (v == null) return '';
+    if (v instanceof Date) return v.getUTCFullYear() + '-' + pad(v.getUTCMonth() + 1) + '-' + pad(v.getUTCDate());
+    if (typeof v === 'object') { if (v.richText) return v.richText.map(function (t) { return t.text; }).join(''); if ('result' in v) return v.result == null ? '' : v.result; if (v.text) return v.text; }
+    return v;
+  }
+  function str(v) { return String(v == null ? '' : v).trim(); }
+  function sheetRows(ws, headFirst) {
+    var head = null, hmap = {}, out = [];
+    ws.eachRow({ includeEmpty: false }, function (row) {
+      var cells = []; for (var i = 1; i <= row.cellCount; i++) cells.push(val(row.getCell(i)));
+      if (!head) { if (str(cells[0]) === headFirst) { head = cells.map(str); head.forEach(function (h, i) { hmap[h] = i; }); } return; }
+      out.push({ c: cells, h: hmap });
+    });
+    return head ? out : null;
+  }
+  function pick(r, names) { for (var i = 0; i < names.length; i++) { if (names[i] in r.h) return r.c[r.h[names[i]]]; } return ''; }
+
+  function parse(wb) {
+    var wsT = wb.getWorksheet('流水帳'); if (!wsT) throw new Error('找不到「流水帳」工作表，這可能不是系統匯出的封存檔');
+    var rows = sheetRows(wsT, '日期'); if (!rows) throw new Error('「流水帳」工作表格式不符');
+    var tx = rows.filter(function (r) { return /^\d{4}-\d{2}-\d{2}/.test(str(r.c[0])); }).map(function (r) {
+      return { date: str(pick(r, ['日期'])).slice(0, 10), voucher: str(pick(r, ['傳票號碼'])), type: str(pick(r, ['收支別'])) === '收入' ? 'income' : 'expense',
+        cat: str(pick(r, ['大分類'])), acc: str(pick(r, ['會計科目'])), event: str(pick(r, ['活動／會務', '活動/會務', '所屬活動'])), memo: str(pick(r, ['摘要'])),
+        party: str(pick(r, ['對象／經手人', '對象/經手人', '對象/教會'])), wallet: str(pick(r, ['帳戶別'])), amount: Number(pick(r, ['金額'])) || 0, note: str(pick(r, ['備註'])) };
+    });
+    if (!tx.length) throw new Error('流水帳裡沒有資料');
+    var snap = [], wsS = wb.getWorksheet('科目快照');
+    if (wsS) { var sr = sheetRows(wsS, '收支別'); if (sr) snap = sr.filter(function (r) { return str(r.c[2]); }).map(function (r) { return { type: str(r.c[0]) === '收入' ? 'income' : 'expense', category: str(r.c[1]), name: str(r.c[2]), budget: Number(r.c[3]) || 0 }; }); }
+    var sum = {}, wsM = wb.getWorksheet('年度摘要');
+    if (wsM) wsM.eachRow(function (row) { var k = str(val(row.getCell(1))); if (k) sum[k] = val(row.getCell(2)); });
+    var years = {}; tx.forEach(function (t) { var y = t.date.slice(0, 4); years[y] = (years[y] || 0) + 1; });
+    var year = Number(Object.keys(years).sort(function (a, b) { return years[b] - years[a]; })[0]);
+    return { tx: tx, snap: snap, sum: sum, year: year };
+  }
+
+  function findAcc(accounts, type, cat, name) {
+    var m = accounts.filter(function (a) { return a.type === type && a.name === name; });
+    return m.filter(function (a) { return a.category === cat; })[0] || m[0] || null;
+  }
+
+  function doImport(d) {
+    var a = api(), st = a.getState(), s = st.settings, cur = Number(s.currentYear);
+    var asArchive = d.year !== cur, n = 0;
+    function newAcc(type, cat, name, budget) {
+      return { id: (asArchive ? 'arch-' : 'imp-') + Date.now() + '-' + (n++), type: type, category: cat, name: name, b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: budget || 0 };
+    }
+    if (asArchive) {
+      var accs = [];
+      d.snap.forEach(function (x) { accs.push(newAcc(x.type, x.category, x.name, x.budget)); });
+      d.tx.forEach(function (t) { if (!findAcc(accs, t.type, t.cat, t.acc)) accs.push(newAcc(t.type, t.cat, t.acc, 0)); });
+      var txs = d.tx.map(function (t, i) {
+        var ac = findAcc(accs, t.type, t.cat, t.acc);
+        return { id: 'tx-imp-' + Date.now() + '-' + i, date: t.date, voucher: t.voucher, type: t.type, wallet: t.wallet, accountId: ac.id, eventName: t.event, amount: t.amount, party: t.party, memo: t.memo, note: t.note };
+      });
+      var inc = 0, exp = 0; txs.forEach(function (t) { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+      var open = Number(d.sum['期初結存金']) || 0;
+      st.archivedYears = (st.archivedYears || []).filter(function (x) { return Number(x.year) !== d.year; });
+      st.archivedYears.push({ year: d.year, orgName: s.orgName, closedAt: new Date().toISOString(),
+        summary: { openingCarryover: open, income: inc, expense: exp, closingBalance: open + inc - exp }, accountsSnapshot: accs, transactions: txs, meetings: [], signSheets: [] });
+      a.saveState(); a.refreshAll();
+      return '已將 ' + d.year + ' 年度匯入「歷年封存」：流水帳 ' + txs.length + ' 筆（收入 $' + fmt(inc) + '、支出 $' + fmt(exp) + '）。';
+    }
+    // 匯入為目前年度
+    var existing = {}; function key(t) { return [t.date, t.voucher, t.accountId, t.amount, t.party, t.memo].join('|'); }
+    st.transactions.forEach(function (t) { existing[key(t)] = 1; });
+    var addedAcc = 0, added = 0, skipped = 0, inc2 = 0, exp2 = 0;
+    d.snap.forEach(function (x) {
+      var ac = findAcc(st.accounts, x.type, x.category, x.name);
+      if (!ac) { st.accounts.push(newAcc(x.type, x.category, x.name, x.budget)); addedAcc++; }
+      else if (!Number(ac.b2026) && x.budget) ac.b2026 = x.budget;
+    });
+    d.tx.forEach(function (t, i) {
+      var ac = findAcc(st.accounts, t.type, t.cat, t.acc);
+      if (!ac) { ac = newAcc(t.type, t.cat, t.acc, 0); st.accounts.push(ac); addedAcc++; }
+      var cl = t.type === 'income' ? 'incomeCategories' : 'expenseCategories';
+      if (ac.category && (s[cl] || []).indexOf(ac.category) < 0) (s[cl] = s[cl] || []).push(ac.category);
+      var rec = { id: 'tx-imp-' + Date.now() + '-' + i, date: t.date, voucher: t.voucher, type: t.type, wallet: t.wallet || (s.wallets || [])[0] || '現金', accountId: ac.id, eventName: t.event, amount: t.amount, party: t.party, memo: t.memo, note: t.note };
+      if (existing[key(rec)]) { skipped++; return; }
+      existing[key(rec)] = 1; st.transactions.push(rec); added++;
+      if (t.type === 'income') inc2 += t.amount; else exp2 += t.amount;
+      if (rec.wallet && (s.wallets || []).indexOf(rec.wallet) < 0) s.wallets.push(rec.wallet);
+      if (rec.eventName && rec.eventName !== '一般會務' && (s.events || []).indexOf(rec.eventName) < 0) (s.events = s.events || []).push(rec.eventName);
+    });
+    a.saveState(); a.refreshAll();
+    return '已匯入流水帳 ' + added + ' 筆（收入 $' + fmt(inc2) + '、支出 $' + fmt(exp2) + '）' + (skipped ? '，略過重複 ' + skipped + ' 筆' : '') + (addedAcc ? '，新增科目 ' + addedAcc + ' 個' : '') + '。';
+  }
+
+  function init() {
+    var btn = $('btn-xlsx-import'), f = $('xlsx-import-file');
+    if (!btn || !f) return;
+    btn.addEventListener('click', function () { if (!window.ExcelJS) { toast('Excel 元件尚未載入，請確認網路後重新整理頁面'); return; } f.value = ''; f.click(); });
+    f.addEventListener('change', function () {
+      var file = f.files && f.files[0]; if (!file) return;
+      file.arrayBuffer().then(function (buf) { var wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function () { return wb; }); })
+        .then(function (wb) {
+          var d = parse(wb), a = api(), cur = Number(a.getState().settings.currentYear);
+          var inc = 0, exp = 0; d.tx.forEach(function (t) { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+          var where = d.year === cur ? '匯入到目前（' + cur + ' 年度）的流水帳，已存在的相同傳票會自動略過。' : '檔案是 ' + d.year + ' 年度，與系統目前的 ' + cur + ' 年度不同，將匯入到「歷年封存」，不會影響目前流水帳。';
+          a.openConfirm('匯入 Excel 封存檔', '年度：' + d.year + '\n流水帳：' + d.tx.length + ' 筆（收入 $' + fmt(inc) + '、支出 $' + fmt(exp) + '）\n科目：' + d.snap.length + ' 個\n\n' + where + '\n（匯入前建議先下載一份完整備份）', function () {
+            try { toast(doImport(d)); } catch (e) { console.error(e); toast('匯入失敗：' + e.message); }
+          });
+        }).catch(function (e) { console.error(e); toast('無法讀取：' + e.message); });
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
 })();
