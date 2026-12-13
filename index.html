@@ -198,13 +198,16 @@
     .ss-crow input{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:4px 7px;font-size:13px}
     @media (max-width:767px){ .ss-paper{zoom:.45} .ss-orow input,.ss-crow input{font-size:16px} }
     @media print {
-      body.printing-signsheet .ss-panel{display:none !important}
+      body:not(.printing-signsheet) #ss-section{display:none !important}
+      body.printing-signsheet #view-meetings > *:not(#ss-section){display:none !important}
+      body.printing-signsheet .ss-panel, body.printing-signsheet #ss-records{display:none !important}
       body.printing-signsheet main{max-width:none !important;width:100% !important;padding:0 !important;margin:0 !important}
       body.printing-signsheet #ss-grid{display:block !important}
       body.printing-signsheet .ss-wrap{overflow:visible !important}
       body.printing-signsheet .ss-paper{box-shadow:none !important;margin:0 !important;width:auto !important;min-height:0 !important;padding:0 !important;zoom:1 !important}
       body.printing-signsheet #print-signoff-footer{display:none !important}
     }
+
 
     /* ===== 登入畫面遮罩樣式 ===== */
     #login-overlay {
@@ -283,9 +286,6 @@
           </button>
           <button data-tab="churches" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
             教會繳費
-          </button>
-          <button data-tab="signsheet" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
-            簽領表
           </button>
           <button data-tab="accounts" class="nav-tab px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-300 hover:text-white hover:bg-slate-800">
             系統設定
@@ -923,9 +923,6 @@
               <p class="text-xs text-slate-500 mt-0.5 no-print">紀錄每次開會出席幹部與對應發放金額，支援列印簽到清冊。</p>
             </div>
             <div class="no-print flex flex-wrap items-center gap-2">
-              <button id="btn-annual-receipt" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-medium hover:bg-emerald-700">
-                整年度領據總表 (A4橫式)
-              </button>
               <button id="btn-print-meetings" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs sm:text-sm font-medium hover:bg-slate-700">
                 列印點名清冊
               </button>
@@ -947,60 +944,17 @@
           </div>
         </div>
       </div>
-    </section>
-
-    <!-- TAB: Churches Payment Tracker -->
-    <section id="view-churches" class="tab-view hidden space-y-5">
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
-          <div>
-            <h2 id="churches-view-title" class="text-lg font-bold text-slate-900">本區各教會繳費狀況總表</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5 no-print">確認各教會「年度負擔金」與「活動分擔金」繳納情形，未繳納項目將標示為待催繳。</p>
-            <div id="churches-rate-banner" class="mt-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 inline-block"></div>
-          </div>
-          <div class="flex flex-wrap items-center gap-3 no-print">
-            <label class="inline-flex items-center gap-1.5 text-xs sm:text-sm text-slate-700 cursor-pointer select-none">
-              <input id="chk-churches-unpaid-only" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
-              僅顯示待催繳教會
-            </label>
-            <button id="btn-print-churches" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs sm:text-sm font-medium hover:bg-slate-700">
-              列印催繳統計表
-            </button>
-          </div>
-        </div>
-
-        <!-- Church Fee Statistical Summary Cards -->
-        <div id="churches-stat-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-
-        <div class="overflow-x-auto border border-slate-200 rounded-lg">
-          <table class="w-full text-xs sm:text-sm text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
-                <th class="px-3 py-2.5 font-semibold w-14 text-center">項次</th>
-                <th class="px-3 py-2.5 font-semibold">教會名稱</th>
-                <th class="px-3 py-2.5 font-semibold text-right">年度負擔金</th>
-                <th class="px-3 py-2.5 font-semibold text-right">大手牽小手關懷金</th>
-                <th class="px-3 py-2.5 font-semibold text-right">活動分擔金</th>
-                <th class="px-3 py-2.5 font-semibold text-right">合計</th>
-                <th class="px-3 py-2.5 font-semibold text-center">繳費 / 催繳狀態</th>
-              </tr>
-            </thead>
-            <tbody id="churches-matrix-body" class="divide-y divide-slate-200"></tbody>
-            <tfoot id="churches-matrix-foot" class="bg-emerald-50/70 font-semibold border-t-2 border-emerald-700"></tfoot>
-          </table>
-        </div>
-      </div>
-    </section>
 
     <!-- TAB: 簽領表（公版） -->
-    <section id="view-signsheet" class="tab-view hidden space-y-4">
+    <div id="ss-section" class="space-y-4">
       <div id="ss-grid" class="grid grid-cols-1 xl:grid-cols-[400px_1fr] gap-5 items-start">
         <div class="ss-panel no-print bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
           <div class="pb-3 border-b border-slate-200">
             <h2 class="text-base font-bold text-slate-900">📝 簽領表（公版）</h2>
-            <p class="text-xs text-slate-500 mt-0.5">自訂事由、時間、地點與金額，勾選現有幹部或新增人員，可直接列印，或一鍵入帳為支出傳票。</p>
+            <p class="text-xs text-slate-500 mt-0.5">每次領收各開一張：自訂事由、時間、地點與金額，勾選現有幹部或新增人員。可由下方會議紀錄的「簽領表」按鈕直接帶入。</p>
           </div>
 
+          <div id="ss-link-note" class="hidden text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-3 py-2 leading-relaxed"></div>
           <div>
             <label for="ss-title" class="block text-xs font-medium text-slate-600 mb-1">表單標題</label>
             <input id="ss-title" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
@@ -1074,14 +1028,72 @@
             <div class="text-[11px] text-slate-500">以表單日期與合計金額產生一筆支出傳票，摘要為「事由」，備註記錄領款人名單。</div>
           </div>
 
-          <div class="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2">
-            <button id="ss-btn-print" type="button" class="py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-700">🖨 列印／存成 PDF</button>
-            <button id="ss-btn-reset" type="button" class="py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">重設此表單</button>
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <button id="ss-btn-save" type="button" class="py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700">💾 儲存紀錄</button>
+              <button id="ss-btn-print" type="button" class="py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-700">🖨 列印並記錄</button>
+            </div>
+            <button id="ss-btn-new" type="button" class="w-full py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">＋ 新增空白簽領表</button>
+            <div class="text-[11px] text-slate-500">每次領收各開一張簽領表即可（不需年度總表）。列印時會自動記錄，同一份重複列印只會更新、不會重複建立。</div>
           </div>
         </div>
 
         <div class="ss-wrap overflow-x-auto">
           <div id="ss-paper" class="ss-paper"></div>
+        </div>
+      </div>
+
+      <div id="ss-records" class="no-print bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+          <h3 class="text-base font-bold text-slate-900">📋 簽領紀錄 <span id="ss-records-count" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-slate-200 text-slate-700">0</span></h3>
+          <span class="text-xs text-slate-500">隨系統同步至雲端、納入備份</span>
+        </div>
+        <div id="ss-records-body"></div>
+      </div>
+    </div>
+
+
+    </section>
+
+    <!-- TAB: Churches Payment Tracker -->
+    <section id="view-churches" class="tab-view hidden space-y-5">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+          <div>
+            <h2 id="churches-view-title" class="text-lg font-bold text-slate-900">本區各教會繳費狀況總表</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5 no-print">確認各教會「年度負擔金」與「活動分擔金」繳納情形，未繳納項目將標示為待催繳。</p>
+            <div id="churches-rate-banner" class="mt-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 inline-block"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 no-print">
+            <label class="inline-flex items-center gap-1.5 text-xs sm:text-sm text-slate-700 cursor-pointer select-none">
+              <input id="chk-churches-unpaid-only" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
+              僅顯示待催繳教會
+            </label>
+            <button id="btn-print-churches" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs sm:text-sm font-medium hover:bg-slate-700">
+              列印催繳統計表
+            </button>
+          </div>
+        </div>
+
+        <!-- Church Fee Statistical Summary Cards -->
+        <div id="churches-stat-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="px-3 py-2.5 font-semibold w-14 text-center">項次</th>
+                <th class="px-3 py-2.5 font-semibold">教會名稱</th>
+                <th class="px-3 py-2.5 font-semibold text-right">年度負擔金</th>
+                <th class="px-3 py-2.5 font-semibold text-right">大手牽小手關懷金</th>
+                <th class="px-3 py-2.5 font-semibold text-right">活動分擔金</th>
+                <th class="px-3 py-2.5 font-semibold text-right">合計</th>
+                <th class="px-3 py-2.5 font-semibold text-center">繳費 / 催繳狀態</th>
+              </tr>
+            </thead>
+            <tbody id="churches-matrix-body" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="churches-matrix-foot" class="bg-emerald-50/70 font-semibold border-t-2 border-emerald-700"></tfoot>
+          </table>
         </div>
       </div>
     </section>
@@ -1419,7 +1431,6 @@
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
       <button type="button" data-go="expdetail" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">📑 支出明細表</button>
       <button type="button" data-go="churches" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">⛪ 教會繳費</button>
-      <button type="button" data-go="signsheet" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">📝 簽領表</button>
       <button type="button" data-go="accounts" class="w-full text-left px-4 py-3.5 text-sm font-medium text-slate-800 active:bg-slate-100">⚙️ 系統設定</button>
     </div>
   </div>
@@ -1595,7 +1606,8 @@
         accounts: JSON.parse(JSON.stringify(DEFAULT_ACCOUNTS)),
         transactions: [],
         meetings: [],
-        archivedYears: []
+        archivedYears: [],
+        signSheets: []
       };
 
       let pendingModalAction = null;
@@ -1652,6 +1664,7 @@
             if (Array.isArray(parsed.archivedYears)) {
               state.archivedYears = parsed.archivedYears;
             }
+            if (Array.isArray(parsed.signSheets)) state.signSheets = parsed.signSheets;
           }
         } catch (e) {
           // Ignore storage errors in restricted environments
@@ -1711,6 +1724,7 @@
         if (Array.isArray(d.transactions)) state.transactions = d.transactions;
         if (Array.isArray(d.meetings)) state.meetings = d.meetings;
         if (Array.isArray(d.archivedYears)) state.archivedYears = d.archivedYears;
+        if (Array.isArray(d.signSheets)) state.signSheets = d.signSheets;
         ensureSysKeys();
         saveState({ skipAutoSync: true });
         populateWalletControls();
@@ -1773,7 +1787,8 @@
               accounts: state.accounts,
               transactions: state.transactions,
               meetings: state.meetings,
-              archivedYears: state.archivedYears
+              archivedYears: state.archivedYears,
+              signSheets: state.signSheets || []
             })
           });
           const json = await res.json();
@@ -1828,7 +1843,8 @@
             accounts: state.accounts,
             transactions: state.transactions,
             meetings: state.meetings,
-            archivedYears: state.archivedYears
+            archivedYears: state.archivedYears,
+            signSheets: state.signSheets || []
           }));
         } catch (e) {
           // Ignore storage errors
@@ -2916,7 +2932,8 @@
           accounts: state.accounts,
           transactions: state.transactions,
           meetings: state.meetings,
-          archivedYears: state.archivedYears
+          archivedYears: state.archivedYears,
+          signSheets: state.signSheets || []
         };
       }
       function bkStatus() {
@@ -2956,6 +2973,7 @@
         state.transactions = d.transactions;
         state.meetings = Array.isArray(d.meetings) ? d.meetings : [];
         state.archivedYears = Array.isArray(d.archivedYears) ? d.archivedYears : [];
+        state.signSheets = Array.isArray(d.signSheets) ? d.signSheets : [];
         if (typeof d.useCorrected2025 === 'boolean') state.useCorrected2025 = d.useCorrected2025;
         ensureSysKeys();
         saveState();
@@ -3133,7 +3151,7 @@
             </td>
             <td class="px-3 py-2 text-center no-print whitespace-nowrap space-x-1">
               <button data-mtg-edit="${m.id}" class="px-2 py-1 rounded text-xs bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium">修改</button>
-              <button data-mtg-receipt="${m.id}" class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium">領據清冊</button>
+              <button data-mtg-sign="${m.id}" class="px-2 py-1 rounded text-xs bg-emerald-600 text-white hover:bg-emerald-700 font-medium">簽領表${(state.signSheets || []).some(x => x.meetingId === m.id) ? ' ✓' : ''}</button>
               <button data-mtg-del="${m.id}" class="px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-100">刪除</button>
             </td>
           `;
@@ -4688,6 +4706,7 @@
 
       function renderAll() {
         ensureSysKeys();
+        setTimeout(() => { if (window.__ssRefresh) window.__ssRefresh(); }, 0);
         syncDynamicLabels();
         populateEventControls();
         renderKPIs();
@@ -4723,12 +4742,12 @@
 
         const kpiStrip = document.getElementById('kpi-strip');
         if (kpiStrip) {
-          kpiStrip.classList.toggle('hidden', tabName === 'journal' || tabName === 'signsheet');
+          kpiStrip.classList.toggle('hidden', tabName === 'journal');
           kpiStrip.classList.toggle('sm:grid', tabName === 'journal');
         }
 
         if (window.__syncNav) window.__syncNav(tabName);
-        if (tabName === 'signsheet' && window.__ssRefresh) window.__ssRefresh();
+        if (tabName === 'meetings' && window.__ssRefresh) window.__ssRefresh();
         document.querySelectorAll('.nav-tab').forEach(btn => {
           if (btn.dataset.tab === tabName) {
             btn.classList.add('bg-emerald-600', 'text-white');
@@ -6006,7 +6025,6 @@
           document.getElementById('receipt-print-modal').classList.remove('hidden');
         }
 
-        document.getElementById('btn-annual-receipt').addEventListener('click', openAnnualMeetingReceipt);
 
         document.getElementById('btn-receipt-print-now').addEventListener('click', () => {
           const w = window.open('', '_blank', 'width=900,height=700');
@@ -6046,9 +6064,9 @@
             }
             return;
           }
-          const rcpBtn = e.target.closest('button[data-mtg-receipt]');
-          if (rcpBtn) {
-            openMeetingReceipt(rcpBtn.dataset.mtgReceipt);
+          const signBtn = e.target.closest('button[data-mtg-sign]');
+          if (signBtn) {
+            if (window.__ssFromMeeting) window.__ssFromMeeting(signBtn.dataset.mtgSign);
             return;
           }
           const btn = e.target.closest('button[data-mtg-del]');
@@ -6365,7 +6383,7 @@
     (function () {
       var body = document.body;
       var more = document.getElementById('more-sheet');
-      var MORE_TABS = ['expdetail', 'churches', 'signsheet', 'accounts'];
+      var MORE_TABS = ['expdetail', 'churches', 'accounts'];
       function isMobile() { return window.matchMedia('(max-width: 767px)').matches; }
       function go(tab) {
         var b = document.querySelector('.nav-tab[data-tab="' + tab + '"]');
@@ -6943,19 +6961,6 @@
     rows.push({ total: 1, vals: ['合計', '', '', gp, '', gt, '', ''] });
     table(ws, 4, ['日期', '會議名稱', '地點', '出席人數', '每人會議費', '會議費總額', '入帳狀態', '出席幹部'], rows, ['t', 't', 't', 'n', 'n', 'n', 'c', 'w']);
 
-    var w2 = B.sheet('年度領據總表', [6, 14, 12].concat(ms.map(function () { return 17; })).concat([13, 16]), s.currentYear + ' 年度 會議出席暨會議費領據總表', '共召開 ' + ms.length + ' 次會議　｜　' + subLine(d));
-    var colT = ms.map(function () { return 0; }), colC = ms.map(function () { return 0; }), grand = 0, rr = [];
-    ROLES.forEach(function (role, i) {
-      var tot = 0;
-      var cells = ms.map(function (m, k) { var ok = (m.attendees || []).some(function (a) { return a.role === role; }); if (!ok) return '—'; var f = n(m.feePerPerson); tot += f; colT[k] += f; colC[k]++; return f; });
-      grand += tot; rr.push([i + 1, role, roleName(d, role)].concat(cells).concat([tot, '']));
-    });
-    rr.push({ total: 1, vals: ['', '各次合計', ''].concat(colT).concat([grand, '']) });
-    rr.push({ total: 1, vals: ['', '出席人數', ''].concat(colC).concat(['', '']) });
-    var fm = ['c', 't', 't'].concat(ms.map(function () { return 'n'; })).concat(['n', 't']);
-    var end = table(w2, 4, ['項次', '職稱', '姓名'].concat(ms.map(function (m) { return m.date + '\n' + m.title; })).concat(['年度合計', '領款人簽章']), rr, fm);
-    w2.getRow(4).height = 40; signLine(w2, end + 1, d, fm.length);
-
     var w3 = B.sheet('點名明細', [12, 28, 14, 12, 8, 12], '會議點名明細', subLine(d)), det = [];
     ms.forEach(function (m) { ROLES.forEach(function (role) { var a = (m.attendees || []).filter(function (x) { return x.role === role; })[0]; det.push([m.date, m.title, role, (a && a.name) || roleName(d, role), a ? '出席' : '未出席', a ? n(m.feePerPerson) : 0]); }); });
     table(w3, 4, ['日期', '會議名稱', '職稱', '姓名', '出席', '應領金額'], det, ['t', 't', 't', 't', 'c', 'n']);
@@ -7027,7 +7032,7 @@
       var ev = selectedEvent(); if (ev === null) { toast('請先從左側選擇一場活動'); return; }
       return mainDownload({ only: ev }, (ev || GEN) + '_活動收支(細項)');
     },
-    'btn-print-meetings': exportMeetings, 'btn-annual-receipt': exportMeetings,
+    'btn-print-meetings': exportMeetings,
     'btn-print-churches': function () { return mainDownload({ activeTab: 2 }, '教會繳費對帳報表'); },
     'btn-export-journal': exportJournal
   };
@@ -7040,7 +7045,6 @@
     var el = e.target.closest && e.target.closest('button');
     if (!el) return;
     var fn = el.id && MAP[el.id];
-    if (!fn && el.hasAttribute('data-mtg-receipt')) fn = function () { return exportOneReceipt(el.getAttribute('data-mtg-receipt')); };
     if (!fn && el.classList.contains('btn-export-arch')) fn = function () { return exportArchive(el.getAttribute('data-arch-year')); };
     if (!fn) return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -7055,10 +7059,8 @@
     T('btn-print-events', '匯出「全部活動」Excel');
     T('btn-export-event-csv', '匯出「此活動」Excel（細項收支）');
     T('btn-print-meetings', '匯出點名清冊 Excel');
-    T('btn-annual-receipt', '整年度領據總表 Excel');
     T('btn-print-churches', '匯出教會對帳 Excel');
     document.querySelectorAll('.btn-export-arch').forEach(function (b) { if (b.textContent.trim() !== '匯出該年度 Excel') b.textContent = '匯出該年度 Excel'; });
-    document.querySelectorAll('[data-mtg-receipt]').forEach(function (b) { if (b.textContent.trim() !== '領據 Excel') b.textContent = '領據 Excel'; });
     if (!document.getElementById('btn-export-journal')) {
       var host = document.getElementById('filter-wallet');
       if (host && host.parentNode) {
@@ -7081,17 +7083,19 @@
 </script>
 
 <script>
-/* ===== 簽領表（公版）模組：幹部姓名／帳戶／活動取自主系統，可列印或入帳為支出傳票 ===== */
+/* ===== 簽領表（公版）＋簽領紀錄：整併於「會議點名」分頁；紀錄隨系統一起雲端同步與備份 ===== */
 (function () {
   'use strict';
   var FK = 'sbtunux_signsheet_v1';
   var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
+  var PRINTING = false;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(n) { return (Number(n) || 0).toLocaleString('zh-TW'); }
   function api() { return window.__sbtApi || null; }
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function toast(m) { var a = api(); if (a) a.showToast(m); else alert(m); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   function sys() {
     var a = api(), st = a ? a.getState() : null, s = st ? st.settings : {};
@@ -7104,13 +7108,16 @@
   function blank() {
     var o = {}; ROLES.forEach(function (r) { o[r] = { on: false, name: '', amt: null }; });
     return { title: '簽　領　表', purpose: '', date: today(), time: '', place: '', fee: 1000, minrows: 10, remark: '', showSign: true,
-      officers: o, customs: [], accId: '', wallet: '', event: '' };
+      officers: o, customs: [], accId: '', wallet: '', event: '', recordId: '', meetingId: '', txId: '' };
+  }
+  function normalize(x) {
+    var b = Object.assign(blank(), x || {});
+    ROLES.forEach(function (r) { b.officers[r] = Object.assign({ on: false, name: '', amt: null }, (x && x.officers && x.officers[r]) || {}); });
+    if (!Array.isArray(b.customs)) b.customs = [];
+    return b;
   }
   var S = blank();
-  try {
-    var raw = JSON.parse(localStorage.getItem(FK) || 'null');
-    if (raw) { S = Object.assign(blank(), raw); ROLES.forEach(function (r) { S.officers[r] = Object.assign({ on: false, name: '', amt: null }, S.officers[r] || {}); }); }
-  } catch (e) {}
+  try { var raw = JSON.parse(localStorage.getItem(FK) || 'null'); if (raw) S = normalize(raw); } catch (e) {}
   function save() { try { localStorage.setItem(FK, JSON.stringify(S)); } catch (e) {} }
 
   function cn(n) {
@@ -7138,15 +7145,17 @@
     S.customs.forEach(function (c) { rows.push({ role: c.title, name: c.name, amt: amtOf(c) }); });
     return rows;
   }
-
+  function totalOf(rows) { return rows.reduce(function (a, r) { return a + r.amt; }, 0); }
   var INPUTS = { title: 'ss-title', purpose: 'ss-purpose', date: 'ss-date', time: 'ss-time', place: 'ss-place', fee: 'ss-fee', minrows: 'ss-minrows', remark: 'ss-remark' };
+
+  function meetingOf(id) { var c = sys(); return c.st ? (c.st.meetings || []).filter(function (m) { return m.id === id; })[0] : null; }
 
   function fillSelects() {
     var c = sys(), st = c.st; if (!st) return;
     var accs = st.accounts.filter(function (a) { return a.type === 'expense'; });
     var def = st.accounts.filter(function (a) { return a.sysKey === 'meeting'; })[0] || accs[0];
     if (!S.accId || !accs.some(function (a) { return a.id === S.accId; })) S.accId = def ? def.id : '';
-    $('ss-acc').innerHTML = '<option value="" disabled>入帳科目（支出）</option>' + (c.s.expenseCategories || []).map(function (cat) {
+    $('ss-acc').innerHTML = (c.s.expenseCategories || []).map(function (cat) {
       var items = accs.filter(function (a) { return a.category === cat; });
       return items.length ? '<optgroup label="' + esc(cat) + '">' + items.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('') + '</optgroup>' : '';
     }).join('');
@@ -7177,6 +7186,11 @@
         '<input type="number" data-c="' + i + '" data-k="amt" value="' + (c.amt == null ? '' : c.amt) + '" placeholder="' + (Number(S.fee) || 0) + '">' +
         '<button type="button" data-del="' + i + '" class="h-7 rounded-lg border border-rose-200 text-rose-600 text-xs hover:bg-rose-50">✕</button></div>';
     }).join('');
+    var note = $('ss-link-note'), notes = [];
+    var m = S.meetingId ? meetingOf(S.meetingId) : null;
+    if (m) notes.push('🔗 已連結會議：' + esc(m.title) + '（' + esc(m.date) + '）' + (m.txId ? '，會議費已入帳' : ''));
+    if (S.recordId) notes.push('📌 這份簽領表已儲存為紀錄，修改後請再按「儲存紀錄」更新');
+    note.innerHTML = notes.join('<br>'); note.classList.toggle('hidden', !notes.length);
   }
 
   function renderPaper() {
@@ -7185,8 +7199,7 @@
     var rows = rowsList(), min = Math.max(0, Number(S.minrows) || 0), body = '';
     rows.forEach(function (r, i) { body += '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + esc(r.role) + '</td><td class="c">' + esc(r.name) + '</td><td class="r">' + fmt(r.amt) + '</td><td></td><td></td></tr>'; });
     for (var i = rows.length; i < min; i++) body += '<tr><td class="c">' + (i + 1) + '</td><td></td><td></td><td></td><td></td><td></td></tr>';
-    var total = rows.reduce(function (a, r) { return a + r.amt; }, 0);
-    var dt = S.date ? S.date.replace(/-/g, '/') : '';
+    var total = totalOf(rows), dt = S.date ? S.date.replace(/-/g, '/') : '';
     var info = [['事　由', S.purpose], ['日　期', dt + (S.time ? '　' + S.time : '')], ['地　點', S.place]].filter(function (x) { return String(x[1]).trim(); });
     var off = sys().off;
     host.innerHTML =
@@ -7199,8 +7212,74 @@
       (S.remark.trim() ? '<div class="ss-foot">備註：' + esc(S.remark).replace(/\n/g, '<br>') + '</div>' : '') +
       (S.showSign ? '<div class="ss-sign"><div>區會長：<span class="ln">' + esc(off['區會長'] || '') + '</span></div><div>會計：<span class="ln">' + esc(off['會計'] || '') + '</span></div><div>出納：<span class="ln">' + esc(off['出納'] || '') + '</span></div></div>' : '');
   }
+
+  function renderRecords() {
+    var host = $('ss-records-body'); if (!host) return;
+    var st = sys().st, list = ((st && st.signSheets) || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')); });
+    $('ss-records-count').textContent = list.length;
+    if (!list.length) { host.innerHTML = '<div class="py-6 text-center text-slate-400 text-sm">尚無簽領紀錄。列印或按「儲存紀錄」後，會自動記錄在這裡。</div>'; return; }
+    host.innerHTML = '<div class="overflow-x-auto"><table class="w-full text-xs sm:text-sm text-left border-collapse"><thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-200">' +
+      '<th class="px-3 py-2 font-semibold whitespace-nowrap">日期</th><th class="px-3 py-2 font-semibold">事由／地點</th><th class="px-3 py-2 font-semibold text-right whitespace-nowrap">人數／金額</th><th class="px-3 py-2 font-semibold text-center">操作</th></tr></thead><tbody class="divide-y divide-slate-200">' +
+      list.map(function (r) {
+        var m = r.meetingId ? meetingOf(r.meetingId) : null;
+        var badges = (m ? '<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px]">會議：' + esc(m.title) + '</span>' : '') +
+          (r.txId ? '<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">已入帳</span>' : '<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">未入帳</span>') +
+          (r.printedAt ? '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">已列印 ' + esc(String(r.printedAt).slice(5, 16).replace('T', ' ')) + '</span>' : '');
+        return '<tr class="hover:bg-slate-50"><td class="px-3 py-2 whitespace-nowrap text-slate-600">' + esc(r.date) + '</td>' +
+          '<td class="px-3 py-2"><div class="font-medium text-slate-900">' + esc(r.purpose || r.title) + '</div>' + (r.place ? '<div class="text-[11px] text-slate-500">📍 ' + esc(r.place) + '</div>' : '') + '<div class="mt-0.5">' + badges + '</div></td>' +
+          '<td class="px-3 py-2 text-right whitespace-nowrap tabular-nums"><div class="font-semibold text-rose-700">$' + fmt(r.total) + '</div><div class="text-[11px] text-slate-400">' + (r.count || 0) + ' 人</div></td>' +
+          '<td class="px-3 py-2 text-center whitespace-nowrap space-x-1"><button data-ss-load="' + esc(r.id) + '" class="px-2 py-1 rounded text-xs bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium">載入／修改</button>' +
+          '<button data-ss-print="' + esc(r.id) + '" class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium">列印</button>' +
+          '<button data-ss-del="' + esc(r.id) + '" class="px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-100">刪除</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   function refresh(full) { save(); if (full) renderForm(); renderPaper(); }
-  window.__ssRefresh = function () { if (!$('ss-paper')) return; fillSelects(); renderForm(); renderPaper(); };
+  window.__ssRefresh = function () { if (!$('ss-paper') || !api()) return; fillSelects(); renderForm(); renderPaper(); renderRecords(); };
+
+  /* 儲存／更新紀錄（同一份簽領表重複儲存＝更新，不會重複建立） */
+  function upsert(printed) {
+    var a = api(); if (!a) return null;
+    var rows = rowsList();
+    if (!rows.length) { toast('請先勾選或新增簽領人員'); return null; }
+    var st = a.getState(); if (!Array.isArray(st.signSheets)) st.signSheets = [];
+    var id = S.recordId || ('ss-' + Date.now());
+    S.recordId = id;
+    var old = st.signSheets.filter(function (x) { return x.id === id; })[0];
+    var rec = { id: id, date: S.date, title: S.title, purpose: S.purpose, place: S.place, time: S.time, fee: Number(S.fee) || 0,
+      rows: rows, total: totalOf(rows), count: rows.length, meetingId: S.meetingId || '', txId: S.txId || '',
+      savedAt: new Date().toISOString(), printedAt: printed ? new Date().toISOString() : ((old && old.printedAt) || ''), form: clone(S) };
+    if (old) Object.assign(old, rec); else st.signSheets.push(rec);
+    save(); a.saveState(); a.renderAll();
+    return rec;
+  }
+  function loadRec(id, scroll) {
+    var st = sys().st, r = st ? (st.signSheets || []).filter(function (x) { return x.id === id; })[0] : null;
+    if (!r) return false;
+    S = normalize(r.form); S.recordId = r.id; S.meetingId = r.meetingId || ''; S.txId = r.txId || '';
+    window.__ssRefresh(); save();
+    if (scroll !== false) $('ss-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  }
+  /* 由會議點名紀錄帶入：事由／日期／地點／每人金額／出席幹部 */
+  window.__ssFromMeeting = function (id) {
+    var m = meetingOf(id); if (!m) return;
+    var st = sys().st, ex = (st.signSheets || []).filter(function (x) { return x.meetingId === id; })[0];
+    if (ex) { loadRec(ex.id); toast('已載入此會議先前儲存的簽領紀錄'); return; }
+    S = blank(); S.meetingId = id;
+    S.purpose = (m.title || '') + ' 會議費'; S.date = m.date || today(); S.place = m.location || ''; S.fee = Number(m.feePerPerson) || 0;
+    (m.attendees || []).forEach(function (at) { if (S.officers[at.role]) { S.officers[at.role].on = true; if (at.name) S.officers[at.role].name = at.name; } });
+    if (m.wallet) S.wallet = m.wallet;
+    window.__ssRefresh(); save();
+    $('ss-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('已帶入會議資料，可直接調整後列印');
+  };
+
+  function doPrint() {
+    var rec = upsert(true); if (!rec) return;
+    PRINTING = true; renderPaper();
+    setTimeout(function () { window.print(); }, 60);
+  }
 
   function init() {
     if (!$('ss-paper')) return;
@@ -7236,39 +7315,59 @@
     }
     $('ss-btn-add').addEventListener('click', addCustom);
     $('ss-add-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
-    $('ss-btn-print').addEventListener('click', function () { window.print(); });
-    $('ss-btn-reset').addEventListener('click', function () {
-      var a = api(), go = function () { S = blank(); window.__ssRefresh(); save(); toast('已重設簽領表'); };
-      if (a) a.openConfirm('重設簽領表', '確定要清除目前簽領表的所有填寫內容嗎？', go); else if (confirm('確定重設？')) go();
+
+    $('ss-btn-print').addEventListener('click', doPrint);
+    $('ss-btn-save').addEventListener('click', function () { var r = upsert(false); if (r) toast('已儲存簽領紀錄（' + r.count + ' 人、$' + fmt(r.total) + '）'); });
+    $('ss-btn-new').addEventListener('click', function () {
+      var go = function () { S = blank(); window.__ssRefresh(); save(); };
+      var a = api();
+      if (a) a.openConfirm('新增空白簽領表', '目前畫面上的內容將被清空（已儲存的紀錄不受影響）。確定嗎？', go); else go();
     });
     $('ss-btn-post').addEventListener('click', function () {
       var a = api(); if (!a) return;
-      var rows = rowsList(), total = rows.reduce(function (x, r) { return x + r.amt; }, 0);
+      var rows = rowsList(), total = totalOf(rows), st = a.getState();
       if (!rows.length || total <= 0) { toast('請先勾選或新增簽領人員，且合計需大於 0'); return; }
       if (!S.accId) { toast('請選擇入帳科目'); return; }
       if (!S.date) { toast('請填寫日期'); return; }
-      var st = a.getState(), acc = st.accounts.filter(function (x) { return x.id === S.accId; })[0];
+      var m = S.meetingId ? meetingOf(S.meetingId) : null;
+      if (m && m.txId && st.transactions.some(function (t) { return t.id === m.txId; })) { toast('此會議的會議費已入帳，無需重複入帳（如金額有變，請至流水帳修改該傳票）'); return; }
+      var already = S.txId && st.transactions.some(function (t) { return t.id === S.txId; });
+      var acc = st.accounts.filter(function (x) { return x.id === S.accId; })[0];
       var memo = (S.purpose || '').trim() || S.title.replace(/\s|　/g, '') || (acc ? acc.name : '簽領');
       var go = function () {
-        st.transactions.push({
-          id: 'tx-' + Date.now(), date: S.date, voucher: a.suggestNextVoucher(), type: 'expense', wallet: S.wallet,
-          accountId: S.accId, eventName: S.event || '', amount: total, party: rows.length + '位領款人',
-          memo: memo, note: (S.place ? '地點：' + S.place + '｜' : '') + '簽領：' + rows.map(function (r) { return r.name ? r.role + '(' + r.name + ')' : r.role; }).join('、')
-        });
-        a.saveState(); a.renderAll(); window.__ssRefresh();
-        toast('已入帳「' + (acc ? acc.name : '') + '」$' + fmt(total));
+        var tid = 'tx-' + Date.now();
+        st.transactions.push({ id: tid, date: S.date, voucher: a.suggestNextVoucher(), type: 'expense', wallet: S.wallet,
+          accountId: S.accId, eventName: S.event || '', amount: total, party: rows.length + '位領款人', memo: memo,
+          note: (S.place ? '地點：' + S.place + '｜' : '') + '簽領：' + rows.map(function (r) { return r.name ? r.role + '(' + r.name + ')' : r.role; }).join('、') });
+        S.txId = tid;
+        if (m && !m.txId) m.txId = tid;
+        upsert(false); window.__ssRefresh();
+        toast('已入帳「' + (acc ? acc.name : '') + '」$' + fmt(total) + '，並更新簽領紀錄');
       };
-      a.openConfirm('入帳為支出傳票', '將以 ' + S.date + ' 入帳：\n科目：' + (acc ? acc.name : '') + '\n金額：$' + fmt(total) + '（' + rows.length + ' 人）\n帳戶：' + S.wallet + '\n\n確定入帳嗎？（同一份簽領表請勿重複入帳）', go);
+      a.openConfirm('入帳為支出傳票', (already ? '⚠ 這份簽領表先前已入帳過一次！\n' : '') + '將以 ' + S.date + ' 入帳：\n科目：' + (acc ? acc.name : '') + '\n金額：$' + fmt(total) + '（' + rows.length + ' 人）\n帳戶：' + S.wallet + '\n\n確定入帳嗎？', go);
+    });
+    $('ss-records-body').addEventListener('click', function (e) {
+      var l = e.target.closest('[data-ss-load]'), p = e.target.closest('[data-ss-print]'), d = e.target.closest('[data-ss-del]');
+      if (l) loadRec(l.dataset.ssLoad);
+      else if (p) { if (loadRec(p.dataset.ssPrint, false)) doPrint(); }
+      else if (d) {
+        var a = api(), id = d.dataset.ssDel; if (!a) return;
+        a.openConfirm('刪除簽領紀錄', '確定刪除這筆簽領紀錄嗎？（已入帳的傳票不會被刪除，需至流水帳自行處理）', function () {
+          var st = a.getState(); st.signSheets = (st.signSheets || []).filter(function (x) { return x.id !== id; });
+          if (S.recordId === id) S.recordId = '';
+          a.saveState(); a.renderAll(); toast('已刪除簽領紀錄');
+        });
+      }
     });
 
     window.addEventListener('beforeprint', function () {
-      var v = $('view-signsheet');
-      if (!v || v.classList.contains('hidden') || document.body.classList.contains('printing-receipt')) return;
+      if (!PRINTING) return;
       renderPaper();
       document.body.classList.add('printing-signsheet');
       if (!$('ss-page-style')) { var st = document.createElement('style'); st.id = 'ss-page-style'; st.textContent = '@page { size: A4 portrait; margin: 12mm; }'; document.head.appendChild(st); }
     });
     window.addEventListener('afterprint', function () {
+      PRINTING = false;
       document.body.classList.remove('printing-signsheet');
       var st = $('ss-page-style'); if (st) st.remove();
     });
