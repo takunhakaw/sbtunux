@@ -245,7 +245,7 @@
       <form id="login-form" class="space-y-4">
         <div>
           <label for="login-group" class="block text-xs font-medium text-slate-700 mb-1">組別</label>
-          <select id="login-group" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"><option value="default">Sbtunx區聯誼會</option></select>
+          <select id="login-group" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"><option value="default">預設組別</option></select>
         </div>
         <div>
           <label for="login-password" class="block text-xs font-medium text-slate-700 mb-1">後台存取密碼</label>
@@ -1141,39 +1141,10 @@
             </div>
             <div class="pt-2 border-t border-slate-100">
               <div class="text-xs font-medium text-slate-700 mb-1.5">幹部名單（用於會議點名、會議費發放與列印簽核）</div>
-              <div id="setting-officers-grid" class="grid grid-cols-2 gap-2">
-                <div>
-                  <label for="setting-president-name" class="block text-[11px] text-slate-500 mb-0.5">區會長（列印簽核）</label>
-                  <input id="setting-president-name" data-officer-role="區會長" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-vice-president-name" class="block text-[11px] text-slate-500 mb-0.5">副區會長</label>
-                  <input id="setting-vice-president-name" data-officer-role="副區會長" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-secretary-name" class="block text-[11px] text-slate-500 mb-0.5">書記</label>
-                  <input id="setting-secretary-name" data-officer-role="書記" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-accountant-name" class="block text-[11px] text-slate-500 mb-0.5">會計（列印簽核）</label>
-                  <input id="setting-accountant-name" data-officer-role="會計" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-treasurer-name" class="block text-[11px] text-slate-500 mb-0.5">出納（列印簽核）</label>
-                  <input id="setting-treasurer-name" data-officer-role="出納" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-women-leader-name" class="block text-[11px] text-slate-500 mb-0.5">婦女事工組長</label>
-                  <input id="setting-women-leader-name" data-officer-role="婦女事工組長" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-youth-leader-name" class="block text-[11px] text-slate-500 mb-0.5">青年事工組長</label>
-                  <input id="setting-youth-leader-name" data-officer-role="青年事工組長" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
-                <div>
-                  <label for="setting-children-leader-name" class="block text-[11px] text-slate-500 mb-0.5">兒童事工組長</label>
-                  <input id="setting-children-leader-name" data-officer-role="兒童事工組長" type="text" placeholder="姓名" class="setting-officer-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-                </div>
+              <div id="setting-officers-grid" class="space-y-1.5"></div>
+              <div class="flex flex-wrap items-center gap-2 mt-2">
+                <button id="off-btn-add" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">＋ 新增職稱</button>
+                <span class="text-[11px] text-slate-500">🔒 區會長、會計、出納用於列印簽核欄，職稱固定不可刪除；其餘職稱可改名、調整順序或刪除。修改後請按下方「儲存設定」。</span>
               </div>
             </div>
             <button type="submit" class="w-full py-2 px-4 rounded-lg bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition-colors">
@@ -1410,8 +1381,8 @@
           <button id="grp-btn-new" type="button" class="py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700">＋ 新增組別</button>
           <button id="grp-btn-pwd" type="button" class="py-2.5 rounded-xl border-2 border-amber-500 text-amber-800 font-semibold text-sm hover:bg-amber-50">🔑 修改本組密碼</button>
         </div>
-        <button id="grp-btn-reset" type="button" class="text-xs underline text-slate-600">忘記某組別密碼？以管理員（Sbtunx區聯誼會）密碼重設</button>
-        <p class="text-[11px] text-slate-500">新增組別與重設密碼，需輸入「Sbtunx區聯誼會」的密碼。密碼由 Apps Script 驗證與儲存（加密雜湊），不會存在網頁裡。</p>
+        <button id="grp-btn-reset" type="button" class="text-xs underline text-slate-600">忘記某組別密碼？以管理員（預設組別）密碼重設</button>
+        <p class="text-[11px] text-slate-500">新增組別與重設密碼，需輸入「預設組別」的密碼。密碼由 Apps Script 驗證與儲存（加密雜湊），不會存在網頁裡。</p>
       </div>
 
       <!-- 自動備份 -->
@@ -1605,6 +1576,7 @@
         accountantName: '',
         treasurerName: '',
         presidentName: '',
+        officerRoles: ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'],
         officers: {
           '區會長': '',
           '副區會長': '',
@@ -3147,10 +3119,73 @@
         };
       }
 
-      const OFFICER_ROLES = [
-        '區會長', '副區會長', '書記', '會計', '出納',
-        '婦女事工組長', '青年事工組長', '兒童事工組長'
-      ];
+      const LOCKED_ROLES = ['區會長', '會計', '出納'];
+      // 目前的幹部職稱清單（依設定順序；簽核用的三個職稱一定存在）
+      function getRoles() {
+        const list = Array.isArray(state.settings.officerRoles) ? state.settings.officerRoles.filter(r => typeof r === 'string' && r.trim()) : [];
+        const out = list.length ? Array.from(new Set(list)) : DEFAULT_SETTINGS.officerRoles.slice();
+        LOCKED_ROLES.forEach(r => { if (out.indexOf(r) < 0) out.push(r); });
+        return out;
+      }
+      // 某場會議的列印用職稱：目前職稱 + 當時出席但已被改名／刪除的職稱
+      function rolesForMeeting(m) {
+        const out = getRoles();
+        ((m && m.attendees) || []).forEach(a => { if (a.role && out.indexOf(a.role) < 0) out.push(a.role); });
+        return out;
+      }
+      window.__sbtRoles = getRoles;
+
+      function officerRowHtml(role, name) {
+        const locked = LOCKED_ROLES.indexOf(role) >= 0;
+        return '<div class="off-row flex items-center gap-1.5" data-locked="' + (locked ? '1' : '') + '">' +
+          '<input type="text" class="off-role w-32 shrink-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-medium ' + (locked ? 'bg-slate-100 text-slate-600' : '') + '" value="' + String(role).replace(/"/g, '&quot;') + '" ' + (locked ? 'readonly title="列印簽核用，固定職稱"' : 'placeholder="職稱"') + '>' +
+          '<input type="text" class="off-name flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" value="' + String(name || '').replace(/"/g, '&quot;') + '" placeholder="姓名">' +
+          '<button type="button" class="off-up w-7 h-8 rounded border border-slate-200 text-slate-500 hover:bg-slate-50" title="上移">▲</button>' +
+          '<button type="button" class="off-down w-7 h-8 rounded border border-slate-200 text-slate-500 hover:bg-slate-50" title="下移">▼</button>' +
+          (locked ? '<span class="w-7 text-center" title="固定職稱">🔒</span>' : '<button type="button" class="off-del w-7 h-8 rounded border border-rose-200 text-rose-600 hover:bg-rose-50" title="刪除">✕</button>') + '</div>';
+      }
+      function renderOfficerEditor() {
+        const grid = document.getElementById('setting-officers-grid');
+        if (!grid) return;
+        const s = state.settings, off = s.officers || {};
+        grid.innerHTML = getRoles().map(role => officerRowHtml(role, off[role] || (role === '區會長' ? s.presidentName : role === '會計' ? s.accountantName : role === '出納' ? s.treasurerName : '') || '')).join('');
+      }
+      function initOfficerEditor() {
+        const grid = document.getElementById('setting-officers-grid');
+        if (!grid || grid._init) return;
+        grid._init = true;
+        grid.addEventListener('click', (e) => {
+          const row = e.target.closest('.off-row'); if (!row) return;
+          if (e.target.closest('.off-del')) {
+            const role = row.querySelector('.off-role').value.trim();
+            openConfirm('刪除職稱', '確定刪除「' + (role || '此職稱') + '」嗎？\n（過去會議紀錄不受影響；按「儲存設定」後生效）', () => row.remove());
+          } else if (e.target.closest('.off-up') && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+          else if (e.target.closest('.off-down') && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+        });
+        document.getElementById('off-btn-add').addEventListener('click', () => {
+          grid.insertAdjacentHTML('beforeend', officerRowHtml('', ''));
+          const inp = grid.lastElementChild.querySelector('.off-role'); inp.focus(); inp.scrollIntoView({ block: 'nearest' });
+        });
+      }
+      // 讀取編輯區 → 設定；回傳錯誤訊息（空字串＝成功）
+      function collectOfficerEditor() {
+        const rows = Array.from(document.querySelectorAll('#setting-officers-grid .off-row'));
+        const roles = [], names = {};
+        for (const r of rows) {
+          const role = r.querySelector('.off-role').value.trim();
+          const name = r.querySelector('.off-name').value.trim();
+          if (!role) { if (!name) continue; return '有姓名但職稱是空白，請填寫職稱'; }
+          if (roles.indexOf(role) >= 0) return '職稱「' + role + '」重複了';
+          roles.push(role); names[role] = name;
+        }
+        LOCKED_ROLES.forEach(r => { if (roles.indexOf(r) < 0) { roles.push(r); names[r] = (state.settings.officers || {})[r] || ''; } });
+        state.settings.officerRoles = roles;
+        state.settings.officers = names;
+        state.settings.presidentName = names['區會長'] || '';
+        state.settings.accountantName = names['會計'] || '';
+        state.settings.treasurerName = names['出納'] || '';
+        return '';
+      }
 
       function updateMeetingSummary() {
         const checked = document.querySelectorAll('.mtg-attend-cb:checked').length;
@@ -3167,7 +3202,7 @@
           const prevChecked = new Set(Array.from(document.querySelectorAll('.mtg-attend-cb:checked')).map(cb => cb.value));
           const off = state.settings.officers || {};
           rosterEl.innerHTML = '';
-          OFFICER_ROLES.forEach(role => {
+          getRoles().forEach(role => {
             const name = (off[role] || (role === '區會長' ? state.settings.presidentName : role === '會計' ? state.settings.accountantName : role === '出納' ? state.settings.treasurerName : '') || '').trim();
             const label = document.createElement('label');
             label.className = 'flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs';
@@ -4291,14 +4326,8 @@
         document.getElementById('setting-base-prev-carry').value = s.basePrevCarryover;
         document.getElementById('setting-carryover-mode').value = s.carryoverMode;
         document.getElementById('setting-manual-carryover').value = s.manualCarryover;
-        const off = s.officers || {};
-        document.querySelectorAll('.setting-officer-input').forEach(inp => {
-          const role = inp.dataset.officerRole;
-          if (role === '區會長') inp.value = off['區會長'] || s.presidentName || '';
-          else if (role === '會計') inp.value = off['會計'] || s.accountantName || '';
-          else if (role === '出納') inp.value = off['出納'] || s.treasurerName || '';
-          else inp.value = off[role] || '';
-        });
+        initOfficerEditor();
+        renderOfficerEditor();
         document.getElementById('manual-carryover-wrap').classList.toggle('hidden', s.carryoverMode !== 'manual');
         const r = s.feeRates || DEFAULT_SETTINGS.feeRates;
         const rAnn = document.getElementById('rate-annual');
@@ -5344,13 +5373,8 @@
           state.settings.basePrevCarryover = Number(document.getElementById('setting-base-prev-carry').value) || 0;
           state.settings.carryoverMode = document.getElementById('setting-carryover-mode').value;
           state.settings.manualCarryover = Number(document.getElementById('setting-manual-carryover').value) || 0;
-          if (!state.settings.officers) state.settings.officers = {};
-          document.querySelectorAll('.setting-officer-input').forEach(inp => {
-            state.settings.officers[inp.dataset.officerRole] = inp.value.trim();
-          });
-          state.settings.presidentName = state.settings.officers['區會長'] || '';
-          state.settings.accountantName = state.settings.officers['會計'] || '';
-          state.settings.treasurerName = state.settings.officers['出納'] || '';
+          const offErr = collectOfficerEditor();
+          if (offErr) { showToast(offErr); return; }
           if (!document.getElementById('tx-edit-id').value) {
             document.getElementById('tx-voucher').value = suggestNextVoucher();
           }
@@ -5955,7 +5979,7 @@
           const attMap = new Map((m.attendees || []).map(a => [a.role, a.name]));
           const tbody = document.getElementById('rcp-tbody');
           tbody.innerHTML = '';
-          OFFICER_ROLES.forEach((role, idx) => {
+          rolesForMeeting(m).forEach((role, idx) => {
             const attended = attMap.has(role);
             const name = (attMap.get(role) || off[role] || (role === '區會長' ? s.presidentName : role === '會計' ? s.accountantName : role === '出納' ? s.treasurerName : '') || '').trim();
             const amt = attended ? (Number(m.feePerPerson) || 0) : 0;
@@ -6053,7 +6077,7 @@
           const colTotals = new Array(meetings.length).fill(0);
           const colCounts = new Array(meetings.length).fill(0);
 
-          OFFICER_ROLES.forEach((role, idx) => {
+          getRoles().forEach((role, idx) => {
             const name = (off[role] || (role === '區會長' ? s.presidentName : role === '會計' ? s.accountantName : role === '出納' ? s.treasurerName : '') || '').trim();
             let rowTotal = 0;
             const cells = meetings.map((m, mi) => {
@@ -6509,6 +6533,7 @@
   var GREEN = 'FF107C41', RED = 'FFC00000', BADBG = 'FFFCE4D6';
   var NUM = '#,##0;(#,##0);"-"', PCT = '0.0%';
   var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
+  function refreshRoles(ms) { var base = (window.__sbtRoles ? window.__sbtRoles() : ROLES).slice(); (ms || []).forEach(function (m) { (m.attendees || []).forEach(function (a) { if (a.role && base.indexOf(a.role) < 0) base.push(a.role); }); }); ROLES.length = 0; base.forEach(function (r) { ROLES.push(r); }); }
   var CARE = '大手牽小手關懷金', GEN = '一般會務';
   var OV = '年度收支總覽', CR = '科目交叉分析表', CH = '各教會繳費對帳表', BG = '收支預決算表', DET = '全部明細';
 
@@ -6528,6 +6553,7 @@
     try { p = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
     var base = { orgName: 'Sbtunux 區聯誼會', baseYear: 2025, currentYear: 2026, basePrevCarryover: 0, carryoverMode: 'auto', manualCarryover: 0,
       wallets: ['現金', '郵局'], incomeCategories: [], expenseCategories: [], events: [], churches: [], exemptChurches: [], eventInfo: {}, feeRates: {}, feeHistory: [], officers: {} };
+    refreshRoles(p.meetings || []);
     return { s: Object.assign(base, p.settings || {}), acc: p.accounts || [], tx: p.transactions || [], mt: p.meetings || [], arch: p.archivedYears || [], useCorr: p.useCorrected2025 !== false };
   }
   function accOf(d, id) { return d.acc.filter(function (a) { return a.id === id; })[0]; }
@@ -7170,7 +7196,7 @@
 (function () {
   'use strict';
   var FK = 'sbtunux_signsheet_v1' + ((window.__sbtGroup || {}).suf || '');
-  var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
+  function R() { return window.__sbtRoles ? window.__sbtRoles() : ['區會長', '副區會長', '書記', '會計', '出納']; }
   var PRINTING = false;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -7189,13 +7215,13 @@
     return { st: st, s: s, off: off };
   }
   function blank() {
-    var o = {}; ROLES.forEach(function (r) { o[r] = { on: false, name: '', amt: null }; });
+    var o = {}; R().forEach(function (r) { o[r] = { on: false, name: '', amt: null }; });
     return { title: '簽　領　表', purpose: '', date: today(), time: '', place: '', fee: 1000, minrows: 10, remark: '', showSign: true,
       officers: o, customs: [], accId: '', wallet: '', event: '', recordId: '', meetingId: '', txId: '' };
   }
   function normalize(x) {
     var b = Object.assign(blank(), x || {});
-    ROLES.forEach(function (r) { b.officers[r] = Object.assign({ on: false, name: '', amt: null }, (x && x.officers && x.officers[r]) || {}); });
+    R().forEach(function (r) { b.officers[r] = Object.assign({ on: false, name: '', amt: null }, (x && x.officers && x.officers[r]) || {}); });
     if (!Array.isArray(b.customs)) b.customs = [];
     return b;
   }
@@ -7222,9 +7248,11 @@
   }
   function amtOf(x) { return (x.amt == null || x.amt === '') ? (Number(S.fee) || 0) : (Number(x.amt) || 0); }
   function nameOf(r) { return (S.officers[r].name || sys().off[r] || '').trim(); }
+  function ensureRoles() { R().forEach(function (r) { if (!S.officers[r]) S.officers[r] = { on: false, name: '', amt: null }; }); }
   function rowsList() {
+    ensureRoles();
     var rows = [];
-    ROLES.forEach(function (r) { var o = S.officers[r]; if (o.on) rows.push({ role: r, name: nameOf(r), amt: amtOf(o) }); });
+    R().forEach(function (r) { var o = S.officers[r]; if (o.on) rows.push({ role: r, name: nameOf(r), amt: amtOf(o) }); });
     S.customs.forEach(function (c) { rows.push({ role: c.title, name: c.name, amt: amtOf(c) }); });
     return rows;
   }
@@ -7254,9 +7282,10 @@
   }
 
   function renderForm() {
+    ensureRoles();
     Object.keys(INPUTS).forEach(function (k) { var el = $(INPUTS[k]); if (el && el.value !== String(S[k])) el.value = S[k]; });
     $('ss-showsign').checked = !!S.showSign;
-    $('ss-officers').innerHTML = ROLES.map(function (r) {
+    $('ss-officers').innerHTML = R().map(function (r) {
       var o = S.officers[r], def = sys().off[r] || '';
       return '<div class="ss-orow"><input type="checkbox" data-r="' + r + '" data-k="on"' + (o.on ? ' checked' : '') + ' class="rounded text-emerald-600">' +
         '<span class="font-semibold text-slate-800 truncate">' + r + '</span>' +
@@ -7351,7 +7380,11 @@
     if (ex) { loadRec(ex.id); toast('已載入此會議先前儲存的簽領紀錄'); return; }
     S = blank(); S.meetingId = id;
     S.purpose = (m.title || '') + ' 會議費'; S.date = m.date || today(); S.place = m.location || ''; S.fee = Number(m.feePerPerson) || 0;
-    (m.attendees || []).forEach(function (at) { if (S.officers[at.role]) { S.officers[at.role].on = true; if (at.name) S.officers[at.role].name = at.name; } });
+    ensureRoles();
+    (m.attendees || []).forEach(function (at) {
+      if (S.officers[at.role]) { S.officers[at.role].on = true; if (at.name) S.officers[at.role].name = at.name; }
+      else S.customs.push({ name: at.name || '', title: at.role, amt: null });
+    });
     if (m.wallet) S.wallet = m.wallet;
     window.__ssRefresh(); save();
     $('ss-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -7379,8 +7412,8 @@
       if (k === 'on') o.on = e.target.checked; else if (k === 'name') o.name = e.target.value; else o.amt = e.target.value === '' ? null : Number(e.target.value);
       refresh(false);
     });
-    $('ss-all-on').addEventListener('click', function () { ROLES.forEach(function (r) { S.officers[r].on = true; }); refresh(true); });
-    $('ss-all-off').addEventListener('click', function () { ROLES.forEach(function (r) { S.officers[r].on = false; }); refresh(true); });
+    $('ss-all-on').addEventListener('click', function () { R().forEach(function (r) { S.officers[r].on = true; }); refresh(true); });
+    $('ss-all-off').addEventListener('click', function () { R().forEach(function (r) { S.officers[r].on = false; }); refresh(true); });
     $('ss-customs').addEventListener('input', function (e) {
       var i = e.target.dataset.c, k = e.target.dataset.k; if (i == null) return;
       var c = S.customs[i];
@@ -7506,9 +7539,9 @@
   var GC = 'sbtunux_groups_cache';
 
   /* ---------- 組別 ---------- */
-  function cached() { try { var x = JSON.parse(localStorage.getItem(GC) || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {} return [{ id: 'default', name: 'Sbtunx區聯誼會' }]; }
+  function cached() { try { var x = JSON.parse(localStorage.getItem(GC) || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {} return [{ id: 'default', name: '預設組別' }]; }
   function setCache(list) { try { localStorage.setItem(GC, JSON.stringify(list)); } catch (e) {} }
-  function groupName(id, list) { var g = (list || cached()).filter(function (x) { return x.id === id; })[0]; return g ? g.name : (id === 'default' ? 'Sbtunx區聯誼會' : id); }
+  function groupName(id, list) { var g = (list || cached()).filter(function (x) { return x.id === id; })[0]; return g ? g.name : (id === 'default' ? '預設組別' : id); }
   function fillLoginSelect(list) {
     var sel = $('login-group'); if (!sel) return;
     sel.innerHTML = list.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('');
@@ -7562,7 +7595,7 @@
 
   function newGroup() {
     openForm('新增組別', [
-      { id: 'master', label: '管理員密碼（Sbtunx區聯誼會的密碼）', type: 'password' },
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
       { id: 'name', label: '新組別名稱', ph: '例如：○○區會' },
       { id: 'pw', label: '新組別的登入密碼（至少 6 字元）', type: 'password' },
       { id: 'pw2', label: '再輸入一次密碼', type: 'password' }
@@ -7597,10 +7630,10 @@
   function resetPwd() {
     var opts = cached().filter(function (g) { return g.id !== 'default'; });
     openForm('重設組別密碼', [
-      { id: 'master', label: '管理員密碼（Sbtunx區聯誼會的密碼）', type: 'password' },
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
       { id: 'target', label: '要重設的組別', type: 'select', options: cached() },
       { id: 'pw', label: '新密碼（至少 6 字元）', type: 'password' }
-    ], opts.length ? '' : '目前只有Sbtunx區聯誼會。', function (v) {
+    ], opts.length ? '' : '目前只有預設組別。', function (v) {
       if (!v.master) return '請輸入管理員密碼';
       var e = checkPw(v.pw); if (e) return e;
       return post({ action: 'resetGroupPwd', pwd: v.master, targetGroup: v.target, newPwd: v.pw }).then(function (j) {
