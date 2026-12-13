@@ -244,6 +244,10 @@
 
       <form id="login-form" class="space-y-4">
         <div>
+          <label for="login-group" class="block text-xs font-medium text-slate-700 mb-1">組別</label>
+          <select id="login-group" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"><option value="default">預設組別</option></select>
+        </div>
+        <div>
           <label for="login-password" class="block text-xs font-medium text-slate-700 mb-1">後台存取密碼</label>
           <input id="login-password" type="password" required placeholder="請輸入密碼" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm sm:text-base focus:ring-2 focus:ring-emerald-500 outline-none" />
         </div>
@@ -1389,6 +1393,46 @@
         <button id="btn-backup-undo" type="button" class="hidden text-xs underline text-slate-600">↩︎ 撤銷上次還原（回到還原前的資料）</button>
       </div>
 
+      <!-- 組別管理 -->
+      <div id="grp-card" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3 no-print">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">👥 組別管理</h3>
+          <p class="text-xs text-slate-500 mt-0.5">每個組別各有獨立的會計資料（本機與雲端試算表都分開）與獨立密碼。登入畫面可選擇組別。</p>
+        </div>
+        <div id="grp-current" class="text-sm text-slate-700"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button id="grp-btn-switch" type="button" class="py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-sm hover:bg-slate-50">🔄 切換組別</button>
+          <button id="grp-btn-new" type="button" class="py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700">＋ 新增組別</button>
+          <button id="grp-btn-pwd" type="button" class="py-2.5 rounded-xl border-2 border-amber-500 text-amber-800 font-semibold text-sm hover:bg-amber-50">🔑 修改本組密碼</button>
+        </div>
+        <button id="grp-btn-reset" type="button" class="text-xs underline text-slate-600">忘記某組別密碼？以管理員（預設組別）密碼重設</button>
+        <p class="text-[11px] text-slate-500">新增組別與重設密碼，需輸入「預設組別」的密碼。密碼由 Apps Script 驗證與儲存（加密雜湊），不會存在網頁裡。</p>
+      </div>
+
+      <!-- 自動備份 -->
+      <div id="ab-card" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3 no-print">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">🗓 每日自動備份（JSON）</h3>
+          <p class="text-xs text-slate-500 mt-0.5">資料有修改時，每天自動留一份備份在這台電腦的瀏覽器內（同一天重複修改只保留最新一份；沒修改就不備份）。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <label class="inline-flex items-center gap-2"><input id="ab-enabled" type="checkbox" class="rounded text-emerald-600"> 啟用自動備份</label>
+          <label class="inline-flex items-center gap-2">保留 <select id="ab-keep" class="rounded-lg border border-slate-300 px-2 py-1 text-sm"><option value="14">14</option><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="180">180</option></select> 天</label>
+          <button id="ab-now" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-medium hover:bg-slate-700">立即備份一次</button>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+          <div class="text-xs font-semibold text-slate-700">同時存到電腦資料夾（建議，Chrome／Edge 電腦版）</div>
+          <div id="ab-folder-status" class="text-xs text-slate-600"></div>
+          <div class="flex flex-wrap gap-2">
+            <button id="ab-pick" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium hover:bg-slate-100">選擇備份資料夾</button>
+            <button id="ab-clearfolder" type="button" class="hidden px-3 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-50">取消資料夾</button>
+          </div>
+          <div class="text-[11px] text-slate-500">瀏覽器重新開啟後，第一次需點一下按鈕重新授權才能寫入資料夾。</div>
+        </div>
+        <div id="ab-list" class="text-sm"></div>
+        <p class="text-[11px] text-slate-500">瀏覽器內的備份會隨「清除瀏覽資料」一起消失；重要資料請搭配資料夾備份或雲端同步。</p>
+      </div>
+
       <!-- Archived Years -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
         <div>
@@ -1527,7 +1571,10 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'sbtunux_accounting_v1';
+      const GROUP = (function () { try { return (localStorage.getItem('sbtunux_group') || 'default').replace(/[^A-Za-z0-9_-]/g, '') || 'default'; } catch (e) { return 'default'; } })();
+      const GSUF = GROUP === 'default' ? '' : '__' + GROUP;
+      window.__sbtGroup = { id: GROUP, suf: GSUF };
+      const STORAGE_KEY = 'sbtunux_accounting_v1' + GSUF;
 
       const DEFAULT_SETTINGS = {
         orgName: 'Sbtunux 區聯誼會',
@@ -1675,7 +1722,7 @@
       let autoSyncCountdownTimer = null;
 
       // ===== 後台密碼 / 登入遮罩 =====
-      const PWD_KEY = 'sbtunux_admin_pwd';
+      const PWD_KEY = 'sbtunux_admin_pwd' + GSUF;
       let adminPwd = '';
       try { adminPwd = sessionStorage.getItem(PWD_KEY) || ''; } catch (e) {}
 
@@ -1713,7 +1760,7 @@
       }
 
       function cloudGetUrl(url) {
-        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'pwd=' + encodeURIComponent(adminPwd);
+        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'group=' + encodeURIComponent(GROUP) + '&pwd=' + encodeURIComponent(adminPwd);
       }
 
       function applyCloudData(d, url) {
@@ -1783,6 +1830,7 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               pwd: adminPwd,
+              group: GROUP,
               settings: state.settings,
               accounts: state.accounts,
               transactions: state.transactions,
@@ -1852,6 +1900,7 @@
         if (!options.skipAutoSync) {
           scheduleAutoCloudSync();
         }
+        if (window.__abSchedule) window.__abSchedule();
       }
 
       function eventInfoText(name) {
@@ -2865,7 +2914,7 @@
         initBackup();
         window.__openEasy = ezOpen;
         window.__openLine = openLine;
-        window.__sbtApi = { getState: () => state, saveState, renderAll, suggestNextVoucher, showToast, openConfirm, switchTab };
+        window.__sbtApi = { getState: () => state, saveState, renderAll, suggestNextVoucher, showToast, openConfirm, switchTab, bkSnapshot, bkApply, getPwd: () => adminPwd, setPwd: setAdminPwd, showLogin };
 
         const catList = document.getElementById('category-list');
         if (catList) catList.addEventListener('click', onCategoryAction);
@@ -2921,8 +2970,8 @@
       }
 
       /* ===== 備份與還原 ===== */
-      const BK_LAST = 'sbtunux_last_backup';
-      const BK_PRE = 'sbtunux_pre_restore';
+      const BK_LAST = 'sbtunux_last_backup' + GSUF;
+      const BK_PRE = 'sbtunux_pre_restore' + GSUF;
       function bkSnapshot() {
         return {
           app: 'sbtunux-accounting', version: 2,
@@ -4629,7 +4678,7 @@
             <div>
               <div class="font-semibold text-slate-900">${arch.year} 年度結算封存（${arch.orgName}）</div>
               <div class="text-xs text-slate-500 mt-0.5">
-                總收入 $${fmt(arch.summary.income)} ／ 總支出 $${fmt(arch.summary.expense)} ／ 期末結存金 $${fmt(arch.summary.closingBalance)} ／ 共 ${arch.transactions.length} 筆明細
+                總收入 $${fmt(arch.summary.income)} ／ 總支出 $${fmt(arch.summary.expense)} ／ 期末結存金 $${fmt(arch.summary.closingBalance)} ／ 共 ${arch.transactions.length} 筆明細 ／ 會議點名 ${(arch.meetings || []).length} 次 ／ 簽領紀錄 ${(arch.signSheets || []).length} 份
               </div>
             </div>
             <button data-arch-year="${arch.year}" class="btn-export-arch px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100">
@@ -4647,6 +4696,9 @@
         const totals = computeTotals();
 
         // Archive current year snapshot
+        const isArchYear = x => parseInt(String(x.date || '').slice(0, 4), 10) <= oldCurr || !String(x.date || '').trim();
+        const archMtgs = (state.meetings || []).filter(isArchYear);
+        const archSigns = (state.signSheets || []).filter(isArchYear);
         state.archivedYears.push({
           year: oldCurr,
           orgName: s.orgName,
@@ -4658,8 +4710,13 @@
             closingBalance: totals.balanceNow2026
           },
           accountsSnapshot: JSON.parse(JSON.stringify(state.accounts)),
-          transactions: JSON.parse(JSON.stringify(state.transactions))
+          transactions: JSON.parse(JSON.stringify(state.transactions)),
+          meetings: JSON.parse(JSON.stringify(archMtgs)),
+          signSheets: JSON.parse(JSON.stringify(archSigns))
         });
+        // 會議點名與簽領紀錄：該年度（含以前）一併封存並自目前清單移除，保留較晚日期者
+        state.meetings = (state.meetings || []).filter(m => !isArchYear(m));
+        state.signSheets = (state.signSheets || []).filter(r => !isArchYear(r));
 
         // Roll over each account: current year's budget -> base budget, current year's actual -> base actual
         state.accounts = state.accounts.map(a => {
@@ -6431,7 +6488,7 @@
 <script>
 (function () {
   'use strict';
-  var KEY = 'sbtunux_accounting_v1', FONT = 'Microsoft JhengHei';
+  var KEY = 'sbtunux_accounting_v1' + ((window.__sbtGroup || {}).suf || ''), FONT = 'Microsoft JhengHei';
   var NAVY = 'FF1B365D', SUBF = 'FFD9E1F2', ZEBRA = 'FFF9FAFC', WHITE = 'FFFFFFFF', GRID = 'FFD9D9D9';
   var GREEN = 'FF107C41', RED = 'FFC00000', BADBG = 'FFFCE4D6';
   var NUM = '#,##0;(#,##0);"-"', PCT = '0.0%';
@@ -7009,6 +7066,16 @@
     table(w2, 4, DH, rows, ['t', 't', 'c', 't', 't', 't', 't', 't', 't', 't', 'n', 't']);
     var w3 = B.sheet('科目快照', [8, 14, 24, 12, 12], a.year + ' 年度科目快照', ''), tl = a.transactions || [];
     table(w3, 4, ['收支別', '大分類', '科目名稱', '預算', '實際'], snap.map(function (x) { return [x.type === 'income' ? '收入' : '支出', x.category, x.name, n(x.b2026), tl.filter(function (t) { return t.accountId === x.id; }).reduce(function (z, t) { return z + n(t.amount); }, 0) + n(x.directActual)]; }), ['c', 't', 't', 'n', 'n']);
+    var am = (a.meetings || []).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')); });
+    if (am.length) {
+      var w4 = B.sheet('會議點名', [12, 26, 16, 8, 12, 12, 50], a.year + ' 年度會議點名暨會議費', '共 ' + am.length + ' 次');
+      table(w4, 4, ['日期', '會議名稱', '地點', '人數', '每人會議費', '會議費總額', '出席幹部'], am.map(function (m) { var at = m.attendees || []; return [m.date, m.title, m.location || '', at.length, n(m.feePerPerson), n(m.totalFee), at.map(function (x) { return x.name ? x.role + '(' + x.name + ')' : x.role; }).join('、')]; }), ['t', 't', 't', 'n', 'n', 'n', 'w']);
+    }
+    var asg = (a.signSheets || []).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')); });
+    if (asg.length) {
+      var w5 = B.sheet('簽領紀錄', [12, 26, 16, 8, 12, 50], a.year + ' 年度簽領紀錄', '共 ' + asg.length + ' 份');
+      table(w5, 4, ['日期', '事由', '地點', '人數', '合計', '領款人明細'], asg.map(function (r) { return [r.date, r.purpose || r.title || '', r.place || '', n(r.count), n(r.total), (r.rows || []).map(function (x) { return (x.name ? x.role + '(' + x.name + ')' : x.role) + ' $' + n(x.amt); }).join('、')]; }), ['t', 't', 't', 'n', 'n', 'w']);
+    }
     return download(B.wb, a.orgName + '_' + a.year + '年度封存_' + todayStr() + '.xlsx');
   }
 
@@ -7086,7 +7153,7 @@
 /* ===== 簽領表（公版）＋簽領紀錄：整併於「會議點名」分頁；紀錄隨系統一起雲端同步與備份 ===== */
 (function () {
   'use strict';
-  var FK = 'sbtunux_signsheet_v1';
+  var FK = 'sbtunux_signsheet_v1' + ((window.__sbtGroup || {}).suf || '');
   var ROLES = ['區會長', '副區會長', '書記', '會計', '出納', '婦女事工組長', '青年事工組長', '兒童事工組長'];
   var PRINTING = false;
   function $(id) { return document.getElementById(id); }
@@ -7371,7 +7438,279 @@
       document.body.classList.remove('printing-signsheet');
       var st = $('ss-page-style'); if (st) st.remove();
     });
+    /* 清理舊年度：把早於目前記帳年度的會議與簽領紀錄移出清單（有該年封存就併入封存） */
+    var pm = $('btn-print-meetings');
+    if (pm && !$('btn-purge-old-mtg')) {
+      var pb = document.createElement('button');
+      pb.id = 'btn-purge-old-mtg'; pb.type = 'button';
+      pb.className = 'px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs sm:text-sm font-medium hover:bg-amber-600';
+      pb.textContent = '清理舊年度紀錄';
+      pm.parentNode.insertBefore(pb, pm);
+      pb.addEventListener('click', function () {
+        var a = api(); if (!a) return;
+        var st = a.getState(), cy = Number(st.settings.currentYear) || new Date().getFullYear();
+        var yr = function (x) { return parseInt(String(x.date || '').slice(0, 4), 10); };
+        var oldM = (st.meetings || []).filter(function (m) { return yr(m) < cy; });
+        var oldS = (st.signSheets || []).filter(function (r) { return yr(r) < cy; });
+        if (!oldM.length && !oldS.length) { toast('沒有早於 ' + cy + ' 年的會議或簽領紀錄'); return; }
+        var years = {}; oldM.concat(oldS).forEach(function (x) { years[yr(x)] = 1; });
+        var noArch = Object.keys(years).filter(function (y) { return !(st.archivedYears || []).some(function (ar) { return Number(ar.year) === Number(y); }); });
+        a.openConfirm('清理舊年度紀錄',
+          '將移出 ' + oldM.length + ' 次會議、' + oldS.length + ' 份簽領紀錄（早於 ' + cy + ' 年）。\n' +
+          '有對應年度封存的會併入封存；' + (noArch.length ? noArch.join('、') + ' 年沒有封存紀錄，這些資料會直接刪除，請先用「匯出點名清冊 Excel」確認已備份。' : '全部都會併入封存。') + '\n\n確定嗎？',
+          function () {
+            [['meetings', oldM], ['signSheets', oldS]].forEach(function (pr) {
+              pr[1].forEach(function (x) {
+                var ar = (st.archivedYears || []).filter(function (z) { return Number(z.year) === yr(x); })[0];
+                if (ar) { if (!Array.isArray(ar[pr[0]])) ar[pr[0]] = []; if (!ar[pr[0]].some(function (e) { return e.id === x.id; })) ar[pr[0]].push(clone(x)); }
+              });
+            });
+            st.meetings = st.meetings.filter(function (m) { return yr(m) >= cy || isNaN(yr(m)); });
+            st.signSheets = (st.signSheets || []).filter(function (r) { return yr(r) >= cy || isNaN(yr(r)); });
+            a.saveState(); a.renderAll(); toast('已清理舊年度會議與簽領紀錄');
+          });
+      });
+    }
     window.__ssRefresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
+})();
+</script>
+
+<script>
+/* ===== 組別管理 + 每日自動備份 ===== */
+(function () {
+  'use strict';
+  var G = window.__sbtGroup || { id: 'default', suf: '' };
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api() { return window.__sbtApi || null; }
+  function toast(m) { var a = api(); if (a) a.showToast(m); else alert(m); }
+  function gasUrl() { var a = api(); return a ? String(a.getState().settings.gasUrl || '').trim() : ''; }
+  var GC = 'sbtunux_groups_cache';
+
+  /* ---------- 組別 ---------- */
+  function cached() { try { var x = JSON.parse(localStorage.getItem(GC) || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {} return [{ id: 'default', name: '預設組別' }]; }
+  function setCache(list) { try { localStorage.setItem(GC, JSON.stringify(list)); } catch (e) {} }
+  function groupName(id, list) { var g = (list || cached()).filter(function (x) { return x.id === id; })[0]; return g ? g.name : (id === 'default' ? '預設組別' : id); }
+  function fillLoginSelect(list) {
+    var sel = $('login-group'); if (!sel) return;
+    sel.innerHTML = list.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('');
+    if (!list.some(function (g) { return g.id === G.id; })) sel.insertAdjacentHTML('beforeend', '<option value="' + esc(G.id) + '">' + esc(G.id) + '</option>');
+    sel.value = G.id;
+  }
+  function renderCurrent(list) { var el = $('grp-current'); if (el) el.innerHTML = '目前組別：<b class="text-emerald-700">' + esc(groupName(G.id, list)) + '</b>　<span class="text-xs text-slate-400">（' + esc(G.id) + '）</span>'; }
+  function post(body) {
+    var url = gasUrl(); if (!url) return Promise.resolve({ ok: false, error: '尚未設定 Apps Script 網址' });
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: '無法連線至 Apps Script' }; });
+  }
+  function fetchGroups() {
+    var url = gasUrl(); if (!url) return Promise.resolve(null);
+    return fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + 'action=groups').then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok && Array.isArray(j.groups) && j.groups.length) { setCache(j.groups); return j.groups; } return null; }).catch(function () { return null; });
+  }
+  function refreshGroups() { var l = cached(); fillLoginSelect(l); renderCurrent(l); fetchGroups().then(function (n) { if (n) { fillLoginSelect(n); renderCurrent(n); } }); }
+  function switchTo(id) { try { localStorage.setItem('sbtunux_group', id); } catch (e) {} var a = api(); if (a) a.setPwd(''); location.reload(); }
+
+  /* 通用小視窗 */
+  function openForm(title, fields, note, submit) {
+    var old = $('grp-modal'); if (old) old.remove();
+    var m = document.createElement('div'); m.id = 'grp-modal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML = '<form class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3"><h3 class="text-base font-bold text-slate-900">' + esc(title) + '</h3>' +
+      (note ? '<p class="text-xs text-slate-500 whitespace-pre-line">' + esc(note) + '</p>' : '') +
+      fields.map(function (f) {
+        var inp = f.type === 'select'
+          ? '<select name="' + f.id + '" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">' + f.options.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.name) + '</option>'; }).join('') + '</select>'
+          : '<input name="' + f.id + '" type="' + (f.type || 'text') + '" autocomplete="off" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="' + esc(f.ph || '') + '">';
+        return '<label class="block text-xs font-medium text-slate-700">' + esc(f.label) + inp + '</label>';
+      }).join('') +
+      '<div class="gm-err hidden text-xs text-rose-600 font-medium"></div>' +
+      '<div class="flex gap-2 pt-1"><button type="button" class="gm-cancel flex-1 py-2 rounded-lg border border-slate-300 text-sm">取消</button><button type="submit" class="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">確定</button></div></form>';
+    document.body.appendChild(m);
+    var form = m.querySelector('form'), err = m.querySelector('.gm-err'), btn = form.querySelector('[type=submit]');
+    m.querySelector('.gm-cancel').onclick = function () { m.remove(); };
+    var first = form.querySelector('input,select'); if (first) first.focus();
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var v = {}; fields.forEach(function (f) { v[f.id] = form.elements[f.id].value; });
+      err.classList.add('hidden'); btn.disabled = true; btn.textContent = '處理中…';
+      Promise.resolve(submit(v)).then(function (msg) {
+        btn.disabled = false; btn.textContent = '確定';
+        if (msg) { err.textContent = msg; err.classList.remove('hidden'); } else m.remove();
+      });
+    };
+  }
+  function checkPw(v) { if (!v || v.length < 6) return '新密碼至少 6 個字元'; return ''; }
+
+  function newGroup() {
+    openForm('新增組別', [
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
+      { id: 'name', label: '新組別名稱', ph: '例如：○○區會' },
+      { id: 'pw', label: '新組別的登入密碼（至少 6 字元）', type: 'password' },
+      { id: 'pw2', label: '再輸入一次密碼', type: 'password' }
+    ], '會為新組別建立獨立的 Google 試算表，資料與其他組別完全分開。', function (v) {
+      if (!v.master) return '請輸入管理員密碼';
+      if (!v.name.trim()) return '請輸入組別名稱';
+      var e = checkPw(v.pw); if (e) return e;
+      if (v.pw !== v.pw2) return '兩次密碼不一致';
+      return post({ action: 'createGroup', pwd: v.master, name: v.name.trim(), newPwd: v.pw }).then(function (j) {
+        if (!j || !j.ok) return (j && j.error) || '建立失敗';
+        fetchGroups().then(function (l) { if (l) { fillLoginSelect(l); renderCurrent(l); } });
+        api().openConfirm('組別已建立', '「' + j.name + '」建立完成。要現在切換到這個組別嗎？（會重新整理並需用該組密碼登入）', function () { switchTo(j.id); });
+        return '';
+      });
+    });
+  }
+  function changePwd() {
+    openForm('修改本組密碼', [
+      { id: 'old', label: '目前密碼', type: 'password' },
+      { id: 'pw', label: '新密碼（至少 6 字元）', type: 'password' },
+      { id: 'pw2', label: '再輸入一次新密碼', type: 'password' }
+    ], '組別：' + groupName(G.id), function (v) {
+      if (!v.old) return '請輸入目前密碼';
+      var e = checkPw(v.pw); if (e) return e;
+      if (v.pw !== v.pw2) return '兩次密碼不一致';
+      return post({ action: 'changePwd', group: G.id, pwd: v.old, newPwd: v.pw }).then(function (j) {
+        if (!j || !j.ok) return (j && j.error) || '修改失敗';
+        api().setPwd(v.pw); toast('密碼已更新，下次登入請使用新密碼'); return '';
+      });
+    });
+  }
+  function resetPwd() {
+    var opts = cached().filter(function (g) { return g.id !== 'default'; });
+    openForm('重設組別密碼', [
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
+      { id: 'target', label: '要重設的組別', type: 'select', options: cached() },
+      { id: 'pw', label: '新密碼（至少 6 字元）', type: 'password' }
+    ], opts.length ? '' : '目前只有預設組別。', function (v) {
+      if (!v.master) return '請輸入管理員密碼';
+      var e = checkPw(v.pw); if (e) return e;
+      return post({ action: 'resetGroupPwd', pwd: v.master, targetGroup: v.target, newPwd: v.pw }).then(function (j) {
+        if (!j || !j.ok) return (j && j.error) || '重設失敗';
+        toast('已重設「' + groupName(v.target) + '」的密碼'); return '';
+      });
+    });
+  }
+
+  /* ---------- 每日自動備份 ---------- */
+  var CFGK = 'sbtunux_ab_cfg' + G.suf;
+  function cfg() { var c = { enabled: true, keep: 30, lastHash: '' }; try { Object.assign(c, JSON.parse(localStorage.getItem(CFGK) || '{}')); } catch (e) {} return c; }
+  function setCfg(c) { try { localStorage.setItem(CFGK, JSON.stringify(c)); } catch (e) {} }
+  function pad(n) { return ('0' + n).slice(-2); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+  var dbp = null;
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error('no idb'));
+      var q = indexedDB.open('sbtunux_autobackup', 1);
+      q.onupgradeneeded = function () { var d = q.result; if (!d.objectStoreNames.contains('daily')) d.createObjectStore('daily', { keyPath: 'key' }); if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta'); };
+      q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); };
+    });
+    return dbp;
+  }
+  function tx(store, mode, fn) {
+    return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction(store, mode), st = t.objectStore(store), r = fn(st); t.oncomplete = function () { res(r && r.result !== undefined ? r.result : undefined); }; t.onerror = function () { rej(t.error); }; }); });
+  }
+  function listDaily() { return tx('daily', 'readonly', function (st) { return st.getAll(); }).then(function (a) { return (a || []).filter(function (x) { return x.group === G.id; }).sort(function (x, y) { return y.date.localeCompare(x.date); }); }); }
+  function hash(str) {
+    if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+    var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return Promise.resolve('f' + (h >>> 0).toString(16) + str.length);
+  }
+  function orgFile(date) { var a = api(), org = (a ? a.getState().settings.orgName : 'Sbtunux') || 'Sbtunux'; return (org.replace(/[^一-龥A-Za-z0-9 _-]/g, '') + '_' + groupName(G.id).replace(/[^一-龥A-Za-z0-9 _-]/g, '') + '_自動備份_' + date + '.json'); }
+
+  /* 資料夾（File System Access） */
+  function getHandle() { return tx('meta', 'readonly', function (st) { return st.get('dir:' + G.id); }).catch(function () { return null; }); }
+  function setHandle(h) { return tx('meta', 'readwrite', function (st) { return h ? st.put(h, 'dir:' + G.id) : st.delete('dir:' + G.id); }); }
+  function writeFolder(name, text) {
+    return getHandle().then(function (h) {
+      if (!h) return 'none';
+      return h.queryPermission({ mode: 'readwrite' }).then(function (p) {
+        if (p !== 'granted') return 'needperm';
+        return h.getFileHandle(name, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(text).then(function () { return w.close(); }); }).then(function () { return 'ok'; });
+      });
+    }).catch(function () { return 'error'; });
+  }
+
+  var running = false, timer = null;
+  function run(force) {
+    var a = api(), c = cfg();
+    if (!a || running || (!c.enabled && !force)) return Promise.resolve();
+    running = true;
+    var snap = a.bkSnapshot(); delete snap.exportedAt;
+    var text = JSON.stringify(snap), date = today();
+    return hash(text).then(function (h) {
+      if (!force && h === c.lastHash) return null;
+      var full = JSON.stringify(Object.assign({}, snap, { exportedAt: new Date().toISOString() }));
+      var rec = { key: G.id + '|' + date, group: G.id, date: date, savedAt: new Date().toISOString(), hash: h, size: full.length, json: full };
+      return tx('daily', 'readwrite', function (st) { return st.put(rec); }).then(function () {
+        c.lastHash = h; setCfg(c);
+        return writeFolder(orgFile(date), full);
+      }).then(function (fr) { return pruneNow(c.keep).then(function () { return fr; }); });
+    }).catch(function () { return 'error'; }).then(function (r) { running = false; renderAb(); return r; });
+  }
+  function pruneNow(keep) {
+    return listDaily().then(function (l) { var del = l.slice(Math.max(1, keep)); if (!del.length) return; return tx('daily', 'readwrite', function (st) { del.forEach(function (x) { st.delete(x.key); }); }); });
+  }
+  window.__abSchedule = function () { clearTimeout(timer); timer = setTimeout(function () { run(false); }, 5000); };
+
+  function renderAb() {
+    var list = $('ab-list'); if (!list) return;
+    var c = cfg(); $('ab-enabled').checked = !!c.enabled; $('ab-keep').value = String(c.keep);
+    getHandle().then(function (h) {
+      var st = $('ab-folder-status'), supported = !!window.showDirectoryPicker;
+      $('ab-pick').style.display = supported ? '' : 'none';
+      if (!supported) { st.textContent = '這個瀏覽器不支援指定資料夾（請用電腦版 Chrome／Edge），仍可由下方清單手動下載。'; return; }
+      $('ab-clearfolder').classList.toggle('hidden', !h);
+      if (!h) { st.textContent = '尚未指定資料夾。'; return; }
+      h.queryPermission({ mode: 'readwrite' }).then(function (p) {
+        st.innerHTML = '資料夾：<b>' + esc(h.name) + '</b>　' + (p === 'granted' ? '<span class="text-emerald-700">✓ 已授權，備份會自動寫入</span>' : '<span class="text-amber-700">需要重新授權</span> <button id="ab-grant" type="button" class="ml-1 px-2 py-0.5 rounded bg-amber-500 text-white text-xs">授權</button>');
+        var g = $('ab-grant'); if (g) g.onclick = function () { h.requestPermission({ mode: 'readwrite' }).then(function () { run(true); }); };
+      });
+    }).catch(function () {});
+    listDaily().then(function (l) {
+      if (!l.length) { list.innerHTML = '<div class="py-3 text-center text-slate-400 text-xs">還沒有自動備份。修改資料後會自動產生，或按「立即備份一次」。</div>'; return; }
+      list.innerHTML = '<div class="overflow-x-auto"><table class="w-full text-xs sm:text-sm text-left"><thead><tr class="bg-slate-100 text-slate-700"><th class="px-3 py-2">日期</th><th class="px-3 py-2">儲存時間</th><th class="px-3 py-2">大小</th><th class="px-3 py-2 text-center">操作</th></tr></thead><tbody class="divide-y divide-slate-200">' +
+        l.map(function (r) { return '<tr><td class="px-3 py-1.5 font-medium">' + r.date + (r.date === today() ? ' <span class="text-[10px] px-1 rounded bg-emerald-100 text-emerald-800">今天</span>' : '') + '</td><td class="px-3 py-1.5 text-slate-500">' + esc(r.savedAt.slice(11, 16)) + '</td><td class="px-3 py-1.5 text-slate-500">' + kb(r.size) + '</td><td class="px-3 py-1.5 text-center whitespace-nowrap space-x-1">' +
+          '<button data-ab-dl="' + r.key + '" class="px-2 py-1 rounded text-xs bg-slate-100 hover:bg-slate-200">下載</button><button data-ab-rs="' + r.key + '" class="px-2 py-1 rounded text-xs bg-amber-50 text-amber-800 hover:bg-amber-100">還原</button><button data-ab-del="' + r.key + '" class="px-2 py-1 rounded text-xs text-rose-600 hover:bg-rose-50">刪除</button></td></tr>'; }).join('') + '</tbody></table></div>';
+    }).catch(function () { list.innerHTML = '<div class="text-xs text-rose-600">此瀏覽器無法使用自動備份儲存空間。</div>'; });
+  }
+  function getRec(key) { return tx('daily', 'readonly', function (st) { return st.get(key); }); }
+
+  function init() {
+    if (!api()) return setTimeout(init, 200);
+    /* 組別 */
+    refreshGroups();
+    var sel = $('login-group');
+    if (sel) sel.addEventListener('change', function () { if (sel.value !== G.id) switchTo(sel.value); });
+    $('grp-btn-new').onclick = newGroup; $('grp-btn-pwd').onclick = changePwd; $('grp-btn-reset').onclick = resetPwd;
+    $('grp-btn-switch').onclick = function () { var b = $('btn-logout'); if (b) b.click(); else api().showLogin(); };
+    /* 自動備份 */
+    $('ab-enabled').onchange = function () { var c = cfg(); c.enabled = this.checked; setCfg(c); if (c.enabled) run(false); };
+    $('ab-keep').onchange = function () { var c = cfg(); c.keep = Number(this.value) || 30; setCfg(c); pruneNow(c.keep).then(renderAb); };
+    $('ab-now').onclick = function () { var c = cfg(); c.lastHash = ''; setCfg(c); run(true).then(function () { toast('已完成備份'); }); };
+    $('ab-pick').onclick = function () {
+      window.showDirectoryPicker({ mode: 'readwrite' }).then(function (h) { return setHandle(h); }).then(function () { var c = cfg(); c.lastHash = ''; setCfg(c); return run(true); }).then(function () { toast('已設定備份資料夾'); renderAb(); }).catch(function () {});
+    };
+    $('ab-clearfolder').onclick = function () { setHandle(null).then(renderAb); };
+    $('ab-list').addEventListener('click', function (e) {
+      var d = e.target.closest('[data-ab-dl]'), r = e.target.closest('[data-ab-rs]'), x = e.target.closest('[data-ab-del]');
+      if (d) getRec(d.dataset.abDl).then(function (rec) {
+        if (!rec) return; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rec.json], { type: 'application/json' })); a.download = orgFile(rec.date);
+        document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      });
+      else if (r) getRec(r.dataset.abRs).then(function (rec) {
+        if (!rec) return; var data = JSON.parse(rec.json);
+        api().openConfirm('還原 ' + rec.date + ' 的備份？', '會以該日備份取代目前所有資料（科目 ' + (data.accounts || []).length + '、流水帳 ' + (data.transactions || []).length + ' 筆、會議 ' + (data.meetings || []).length + ' 場）。\n還原前會自動留一份「還原前暫存」，可在上方「資料備份與還原」撤銷。', function () { api().bkApply(data); toast('已還原 ' + rec.date + ' 的備份'); });
+      });
+      else if (x) api().openConfirm('刪除這份備份？', '刪除後無法復原。', function () { tx('daily', 'readwrite', function (st) { st.delete(x.dataset.abDel); }).then(renderAb); });
+    });
+    renderAb();
+    setTimeout(function () { run(false); }, 2500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
 })();
