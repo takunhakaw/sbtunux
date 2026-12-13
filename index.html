@@ -245,7 +245,7 @@
       <form id="login-form" class="space-y-4">
         <div>
           <label for="login-group" class="block text-xs font-medium text-slate-700 mb-1">組別</label>
-          <select id="login-group" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"><option value="default">Sbtunx區聯誼會</option></select>
+          <select id="login-group" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"><option value="default">預設組別</option></select>
         </div>
         <div>
           <label for="login-password" class="block text-xs font-medium text-slate-700 mb-1">後台存取密碼</label>
@@ -1410,8 +1410,8 @@
           <button id="grp-btn-new" type="button" class="py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700">＋ 新增組別</button>
           <button id="grp-btn-pwd" type="button" class="py-2.5 rounded-xl border-2 border-amber-500 text-amber-800 font-semibold text-sm hover:bg-amber-50">🔑 修改本組密碼</button>
         </div>
-        <button id="grp-btn-reset" type="button" class="text-xs underline text-slate-600">忘記某組別密碼？以管理員（Sbtunx區聯誼會）密碼重設</button>
-        <p class="text-[11px] text-slate-500">新增組別與重設密碼，需輸入「Sbtunx區聯誼會」的密碼。密碼由 Apps Script 驗證與儲存（加密雜湊），不會存在網頁裡。</p>
+        <button id="grp-btn-reset" type="button" class="text-xs underline text-slate-600">忘記某組別密碼？以管理員（預設組別）密碼重設</button>
+        <p class="text-[11px] text-slate-500">新增組別與重設密碼，需輸入「預設組別」的密碼。密碼由 Apps Script 驗證與儲存（加密雜湊），不會存在網頁裡。</p>
       </div>
 
       <!-- 自動備份 -->
@@ -1592,7 +1592,7 @@
         incomeCategories: ['經常費收入', '專帳收入'],
         expenseCategories: ['典禮培靈費', '事工費', '事務費', '其他'],
         events: [],
-        churches: ['高遶', '角板', '奎輝', '光輝', '溪口', '羅浮', '烏內', '義興', '可愛', '三民'],
+        churches: ['高遶', '角板', '奎輝', '光輝', '溪口', '羅浮', '烏內', '義興', '可愛', '三民', '頭角'],
         feeRates: {
           annualFee: 8000,
           eventShareFee: 1000,
@@ -7495,9 +7495,9 @@
   var GC = 'sbtunux_groups_cache';
 
   /* ---------- 組別 ---------- */
-  function cached() { try { var x = JSON.parse(localStorage.getItem(GC) || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {} return [{ id: 'default', name: 'Sbtunx區聯誼會' }]; }
+  function cached() { try { var x = JSON.parse(localStorage.getItem(GC) || 'null'); if (Array.isArray(x) && x.length) return x; } catch (e) {} return [{ id: 'default', name: '預設組別' }]; }
   function setCache(list) { try { localStorage.setItem(GC, JSON.stringify(list)); } catch (e) {} }
-  function groupName(id, list) { var g = (list || cached()).filter(function (x) { return x.id === id; })[0]; return g ? g.name : (id === 'default' ? 'Sbtunx區聯誼會' : id); }
+  function groupName(id, list) { var g = (list || cached()).filter(function (x) { return x.id === id; })[0]; return g ? g.name : (id === 'default' ? '預設組別' : id); }
   function fillLoginSelect(list) {
     var sel = $('login-group'); if (!sel) return;
     sel.innerHTML = list.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('');
@@ -7551,7 +7551,7 @@
 
   function newGroup() {
     openForm('新增組別', [
-      { id: 'master', label: '管理員密碼（Sbtunx區聯誼會的密碼）', type: 'password' },
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
       { id: 'name', label: '新組別名稱', ph: '例如：○○區會' },
       { id: 'pw', label: '新組別的登入密碼（至少 6 字元）', type: 'password' },
       { id: 'pw2', label: '再輸入一次密碼', type: 'password' }
@@ -7586,10 +7586,10 @@
   function resetPwd() {
     var opts = cached().filter(function (g) { return g.id !== 'default'; });
     openForm('重設組別密碼', [
-      { id: 'master', label: '管理員密碼（Sbtunx區聯誼會的密碼）', type: 'password' },
+      { id: 'master', label: '管理員密碼（預設組別的密碼）', type: 'password' },
       { id: 'target', label: '要重設的組別', type: 'select', options: cached() },
       { id: 'pw', label: '新密碼（至少 6 字元）', type: 'password' }
-    ], opts.length ? '' : '目前只有Sbtunx區聯誼會。', function (v) {
+    ], opts.length ? '' : '目前只有預設組別。', function (v) {
       if (!v.master) return '請輸入管理員密碼';
       var e = checkPw(v.pw); if (e) return e;
       return post({ action: 'resetGroupPwd', pwd: v.master, targetGroup: v.target, newPwd: v.pw }).then(function (j) {
