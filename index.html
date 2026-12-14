@@ -462,6 +462,7 @@
                 <label for="tx-account" class="block text-xs font-medium text-slate-600">快速選擇科目（點選後輸入金額與備註即可）</label>
               </div>
               <div id="tx-account-pills" class="flex flex-wrap gap-1.5"></div>
+              <div id="tx-acc-hint" class="hidden mt-2 space-y-1.5 text-xs"></div>
               <input type="hidden" id="tx-account" value="" />
             </div>
 
@@ -1194,6 +1195,14 @@
               <label for="acc-name" class="block text-xs font-medium text-slate-700 mb-1">科目名稱</label>
               <input id="acc-name" type="text" required placeholder="例：器材購置費" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
             </div>
+            <div>
+              <label for="acc-desc" class="block text-xs font-medium text-slate-700 mb-1">用途說明（記帳時會顯示提醒）</label>
+              <input id="acc-desc" type="text" placeholder="例：接待來賓及開會招待等支出" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+            </div>
+            <div>
+              <label for="acc-kw" class="block text-xs font-medium text-slate-700 mb-1">提醒關鍵字（用逗號分隔；摘要出現這些字時，會提醒改列此科目）</label>
+              <input id="acc-kw" type="text" placeholder="例：招待,接待,來賓" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+            </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label id="lbl-acc-b25" for="acc-b2025" class="block text-xs font-medium text-slate-700 mb-1">2025 預算</label>
@@ -1570,7 +1579,7 @@
         manualCarryover: 0,
         wallets: ['現金', '郵局'],
         incomeCategories: ['經常費收入', '專帳收入'],
-        expenseCategories: ['典禮培靈費', '事工費', '事務費', '其他'],
+        expenseCategories: ['典禮培靈費', '事工費', '事務費', '專帳支出', '其他'],
         events: [],
         churches: ['高遶', '角板', '奎輝', '光輝', '溪口', '羅浮', '烏內', '義興', '可愛', '三民', '頭角'],
         feeRates: {
@@ -1628,7 +1637,7 @@
         { id: 'exp-13', type: 'expense', category: '事務費', name: '消耗品費', b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: 0 },
         { id: 'exp-14', type: 'expense', category: '事務費', name: '招待費', b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: 0 },
         // 支出：其他
-        { id: 'exp-15', type: 'expense', category: '其他', name: '大手牽小手關懷金', b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: 0 },
+        { id: 'exp-15', type: 'expense', category: '專帳支出', name: '大手牽小手關懷金', b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: 0 },
         { id: 'exp-16', type: 'expense', category: '其他', name: '其他支出/預備金', b2025: 0, a2025Orig: 0, a2025Corr: 0, b2026: 0 }
       ];
 
@@ -1657,6 +1666,32 @@
         if (!Array.isArray(s.churches)) s.churches = [];
         if (s.churches.indexOf('頭角') < 0) s.churches.push('頭角');
         s.addedTouJiao = true;
+      }
+
+      // 科目用途說明與提醒關鍵字（可在科目編輯表單修改／新增）
+      const HINT_DEFAULTS = {
+        '招待費': { desc: '接待來賓及開會招待等支出', kw: '招待,接待,來賓,開會招待' },
+        '消耗品費': { desc: '報費、文具、印刷、影印、清掃用具及其他消耗品等費', kw: '報費,報紙,文具,印刷,影印,清掃,掃具,消耗品' },
+        '郵電費': { desc: '郵資、電話、電報、傳真、網路及金融機構手續費等費', kw: '郵資,郵票,掛號,電話,電報,傳真,網路,手續費,匯費' },
+        '旅運費': { desc: '旅費、搬運費、公車油料及參加各項活動報名費', kw: '旅費,搬運,運費,油料,加油,油費,車資,報名費' }
+      };
+      // 一次性：補上「專帳支出」大分類，並替預設科目補上用途說明（已有說明者不動）
+      function ensureHints() {
+        const s = state.settings;
+        if (!s) return;
+        if (!s.addedSpecialExp) {
+          if (!Array.isArray(s.expenseCategories)) s.expenseCategories = [];
+          if (s.expenseCategories.indexOf('專帳支出') < 0) {
+            const i = s.expenseCategories.indexOf('其他');
+            if (i >= 0) s.expenseCategories.splice(i, 0, '專帳支出'); else s.expenseCategories.push('專帳支出');
+          }
+          s.addedSpecialExp = true;
+        }
+        (state.accounts || []).forEach(a => {
+          if (a.type !== 'expense' || a.desc !== undefined) return;
+          const h = HINT_DEFAULTS[String(a.name || '').split('/')[0]];
+          if (h) { a.desc = h.desc; a.kw = h.kw; }
+        });
       }
 
       function loadState() {
@@ -1767,7 +1802,7 @@
         if (Array.isArray(d.meetings)) state.meetings = d.meetings;
         if (Array.isArray(d.archivedYears)) state.archivedYears = d.archivedYears;
         if (Array.isArray(d.signSheets)) state.signSheets = d.signSheets;
-        ensureTouJiao();
+        ensureTouJiao(); ensureHints();
         ensureSysKeys();
         saveState({ skipAutoSync: true });
         populateWalletControls();
@@ -3021,7 +3056,7 @@
         state.archivedYears = Array.isArray(d.archivedYears) ? d.archivedYears : [];
         state.signSheets = Array.isArray(d.signSheets) ? d.signSheets : [];
         if (typeof d.useCorrected2025 === 'boolean') state.useCorrected2025 = d.useCorrected2025;
-        ensureTouJiao();
+        ensureTouJiao(); ensureHints();
         ensureSysKeys();
         saveState();
         populateWalletControls(); populateAccountDropdown(); populateCategoryDropdown();
@@ -3346,7 +3381,7 @@
 
 
       /* ===== 預算表 A4 直式列印版：依 sbtunux 結構帶入資料 ===== */
-      const RP_MIN_SLOTS = { '經常費收入': 9, '專帳收入': 14, '典禮培靈費': 4, '事工費': 4, '事務費': 9, '其他': 4 };
+      const RP_MIN_SLOTS = { '經常費收入': 9, '專帳收入': 14, '典禮培靈費': 4, '事工費': 4, '事務費': 9, '專帳支出': 14, '其他': 4 };
 
       function buildReportPrintSheet() {
         const host = document.getElementById('report-print-sheet');
@@ -4383,7 +4418,7 @@
               </span>
             </td>
             <td class="px-3 py-2 text-slate-600">${a.category}</td>
-            <td class="px-3 py-2 font-medium text-slate-900">${a.name}${a.sysKey ? ` <span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle" title="${CORE_LOCK ? '系統核心科目：可改名，但不能刪除' : '此科目對應收費／會議費功能，本組別可自由刪除'}">🔒${SYS_LABEL[a.sysKey] || '系統'}</span>` : ''}</td>
+            <td class="px-3 py-2 font-medium text-slate-900">${a.name}${a.desc ? `<div class="text-[11px] font-normal text-slate-500">${esc(a.desc)}</div>` : ''}${a.sysKey ? ` <span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle" title="${CORE_LOCK ? '系統核心科目：可改名，但不能刪除' : '此科目對應收費／會議費功能，本組別可自由刪除'}">🔒${SYS_LABEL[a.sysKey] || '系統'}</span>` : ''}</td>
             <td class="px-3 py-2 text-right tabular-nums text-slate-600">${fmt(a.b2025)}</td>
             <td class="px-3 py-2 text-right tabular-nums text-slate-700">${fmt(a25)}</td>
             <td class="px-3 py-2 text-right tabular-nums font-semibold text-slate-900">${fmt(a.b2026)}</td>
@@ -4916,7 +4951,7 @@
             if (btn && btn.dataset.tab) switchTab(btn.dataset.tab);
           });
         }
-        loadState(); ensureTouJiao();
+        loadState(); ensureTouJiao(); ensureHints();
         ensureSysKeys();
         document.getElementById('tx-date').value = todayISO();
         const mtgDateEl = document.getElementById('mtg-date');
@@ -5612,6 +5647,8 @@
           const b2025 = Number(document.getElementById('acc-b2025').value) || 0;
           const a2025 = Number(document.getElementById('acc-a2025').value) || 0;
           const b2026 = Number(document.getElementById('acc-budget-2026').value) || 0;
+          const desc = document.getElementById('acc-desc').value.trim();
+          const kw = document.getElementById('acc-kw').value.trim();
           if (!name) return;
           if (state.accounts.some(a => a.type === type && a.name === name && a.id !== editId)) {
             showToast('同類型已有相同名稱的科目');
@@ -5635,7 +5672,7 @@
                 b2025,
                 a2025Orig: a2025,
                 a2025Corr: a2025,
-                b2026
+                b2026, desc, kw
               };
             }
             showToast(`已更新科目「${name}」`);
@@ -5643,7 +5680,7 @@
             state.accounts.push({
               id: 'custom-' + Date.now(),
               type, category, name,
-              b2025, a2025Orig: a2025, a2025Corr: a2025, b2026
+              b2025, a2025Orig: a2025, a2025Corr: a2025, b2026, desc, kw
             });
             showToast(`已新增科目「${name}」`);
             focusAccId = state.accounts[state.accounts.length - 1].id;
@@ -5675,6 +5712,8 @@
             populateCategoryDropdown();
             document.getElementById('acc-category').value = acc.category;
             document.getElementById('acc-name').value = acc.name;
+            document.getElementById('acc-desc').value = acc.desc || '';
+            document.getElementById('acc-kw').value = acc.kw || '';
             document.getElementById('acc-b2025').value = acc.b2025;
             document.getElementById('acc-a2025').value = state.useCorrected2025 ? acc.a2025Corr : acc.a2025Orig;
             document.getElementById('acc-budget-2026').value = acc.b2026;
@@ -8113,6 +8152,52 @@
     if (!api()) return setTimeout(init, 200);
     paintBadge(); initClearUnused(); initOrgName();
     setTimeout(function () { paintBadge(); initOrgName(); }, 2500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
+})();
+</script>
+
+<script>
+/* ===== 記帳科目提醒：顯示科目用途說明，並依摘要關鍵字建議改列正確科目 ===== */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function api() { return window.__sbtApi || null; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function kws(a) { return String(a.kw || '').split(/[,，、\s]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  var sig = '';
+  function update() {
+    var a = api(), box = $('tx-acc-hint'); if (!a || !box) return;
+    var st = a.getState(), id = ($('tx-account') || {}).value || '', memo = (($('tx-memo') || {}).value || '').trim();
+    var key = id + '|' + memo + '|' + st.accounts.length + '|' + st.accounts.map(function (x) { return (x.desc || '') + (x.kw || ''); }).join('').length;
+    if (key === sig) return; sig = key;
+    var sel = st.accounts.filter(function (x) { return x.id === id; })[0];
+    var html = '';
+    if (sel && sel.desc) html += '<div class="rounded-lg bg-slate-100 text-slate-700 px-3 py-1.5">📌 <b>' + esc(sel.name) + '</b>：' + esc(sel.desc) + '</div>';
+    if (sel && memo) {
+      var hits = [];
+      st.accounts.forEach(function (x) {
+        if (x.id === id || x.type !== sel.type) return;
+        var k = kws(x).filter(function (w) { return memo.indexOf(w) >= 0; });
+        if (k.length) hits.push({ acc: x, word: k[0] });
+      });
+      var own = kws(sel).some(function (w) { return memo.indexOf(w) >= 0; });
+      if (!own) hits.slice(0, 2).forEach(function (h) {
+        html += '<div class="rounded-lg bg-amber-50 border border-amber-300 text-amber-900 px-3 py-1.5 flex flex-wrap items-center gap-2">💡 <span>摘要含「<b>' + esc(h.word) + '</b>」，通常列在「<b>' + esc(h.acc.name) + '</b>」' + (h.acc.desc ? '（' + esc(h.acc.desc) + '）' : '') + '。</span>' +
+          '<button type="button" data-hint-pick="' + esc(h.acc.id) + '" class="px-2 py-0.5 rounded bg-amber-500 text-white font-semibold">改選此科目</button></div>';
+      });
+    }
+    box.innerHTML = html; box.classList.toggle('hidden', !html);
+  }
+  function init() {
+    var box = $('tx-acc-hint'); if (!box) return;
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-hint-pick]'); if (!b) return;
+      var pill = document.querySelector('.tx-acc-pill[data-acc-id="' + b.dataset.hintPick + '"]');
+      if (pill) pill.click(); else { $('tx-account').value = b.dataset.hintPick; }
+      sig = ''; setTimeout(update, 0);
+    });
+    setInterval(update, 500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); }); else setTimeout(init, 0);
 })();
