@@ -4354,6 +4354,18 @@
         if (statusEl) statusEl.textContent = s.gasUrl ? '已設定後台網址' : '尚未設定網址';
       }
 
+      let focusAccId = null;
+      function highlightAccRow() {
+        if (!focusAccId) return;
+        const row = document.querySelector('#accounts-list-body tr[data-row-id="' + focusAccId + '"]');
+        focusAccId = null;
+        if (!row) return;
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.style.transition = 'background-color 1.2s';
+        row.style.backgroundColor = '#fef08a';
+        setTimeout(() => { row.style.backgroundColor = ''; }, 2200);
+      }
+
       function renderAccountsList() {
         const filter = document.getElementById('acc-list-filter').value;
         const tbody = document.getElementById('accounts-list-body');
@@ -4364,6 +4376,7 @@
           const a25 = state.useCorrected2025 ? a.a2025Corr : a.a2025Orig;
           const tr = document.createElement('tr');
           tr.className = 'hover:bg-slate-50';
+          tr.dataset.rowId = a.id;
           tr.innerHTML = `
             <td class="px-3 py-2">
               <span class="inline-block px-1.5 py-0.5 rounded text-xs font-medium ${isInc ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
@@ -5634,11 +5647,17 @@
               b2025, a2025Orig: a2025, a2025Corr: a2025, b2026
             });
             showToast(`已新增科目「${name}」`);
+            focusAccId = state.accounts[state.accounts.length - 1].id;
           }
+          if (editId) focusAccId = editId;
+          // 目前的篩選若會把這筆藏起來，就切回「全部科目」
+          const flt = document.getElementById('acc-list-filter');
+          if (flt.value !== 'all' && flt.value !== type) flt.value = 'all';
           resetAccountForm();
           populateAccountDropdown();
           saveState();
           renderAll();
+          highlightAccRow();
         });
 
         // Account list edit/delete
